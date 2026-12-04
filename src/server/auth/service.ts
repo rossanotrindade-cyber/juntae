@@ -23,6 +23,8 @@ export interface Profile {
   termsVersion: string;
   privacyVersion: string;
   marketingConsent: { granted: boolean; at: string };
+  /** Plano vigente. Na Fase D passa a vir de assinatura confirmada por webhook. */
+  plan: "free" | "plus";
   createdAt: string;
 }
 
@@ -140,6 +142,7 @@ export class AuthService {
       phoneE164: t.phone, phoneVerifiedAt: at, adultDeclaredAt: at,
       termsVersion: input.termsVersion, privacyVersion: input.privacyVersion,
       marketingConsent: { granted: input.marketingOptIn === true, at },
+      plan: "free",
       createdAt: at,
     };
     this.profiles.set(profile.id, profile);
@@ -199,6 +202,12 @@ export class AuthService {
   logoutAll(userId: string) {
     const now = this.clock();
     for (const s of this.sessions.values()) if (s.userId === userId && !s.revokedAt) s.revokedAt = now;
+  }
+
+  /** Altera o plano. Uso restrito: ferramenta de desenvolvimento agora; webhook verificado na Fase D. */
+  setPlan(userId: string, plan: Profile["plan"]) {
+    const p = this.profiles.get(userId);
+    if (p) p.plan = plan;
   }
 
   activeSessions(userId: string) {

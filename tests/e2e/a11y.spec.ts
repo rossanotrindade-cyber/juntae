@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { skipOnboarding } from "./helpers";
 
-const ROUTES = ["/", "/loterias/mega-sena", "/loterias/loteca", "/jogos", "/analises", "/bolao", "/perfil", "/planos", "/instalar", "/entrar", "/jogos/conferir"];
+const ROUTES = ["/", "/loterias/mega-sena", "/loterias/loteca", "/jogos", "/jogos/novo", "/jogos/scanner", "/analises", "/bolao", "/perfil", "/planos", "/instalar", "/entrar", "/jogos/conferir"];
 
 for (const theme of ["light", "dark"] as const) {
   for (const route of ROUTES) {

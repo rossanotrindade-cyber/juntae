@@ -12,6 +12,7 @@ import { ContestMeta, ContestStatusBadge, LastUpdated, ModalityAvatar } from "@/
 import { DemoBanner } from "@/components/DemoBadge";
 import { FavoriteToggle } from "@/components/Favorites";
 import { StateView } from "@/components/StateView";
+import { GeneratorPanel } from "./GeneratorPanel";
 
 type Params = { modalidade: string };
 
@@ -49,8 +50,8 @@ export default async function ModalityPage({ params }: { params: Promise<Params>
         tabs={[
           { id: "resultados", label: "Resultados", content: <ResultsPanel modality={modality} latest={latest} history={history} /> },
           { id: "estatisticas", label: "Estatísticas", content: <StatsPanel modality={modality} history={history} /> },
-          { id: "gerador", label: "Gerador", content: <StateView kind="empty" title="Gerador em construção" text="O gerador aleatório (Free) e com filtros (Plus) chegam na Fase C." /> },
-          { id: "meus-jogos", label: "Meus jogos", content: <StateView kind="empty" title="Nenhum jogo desta modalidade" text="Seus jogos cadastrados aparecerão aqui." action={<Link className="btn btn--primary" href={`/jogos/conferir?modalidade=${modality.id}`}>Conferir um jogo</Link>} /> },
+          { id: "gerador", label: "Gerador", content: <GeneratorPanel modality={modality.id} name={modality.name} /> },
+          { id: "meus-jogos", label: "Meus jogos", content: <StateView kind="empty" title={`Seus jogos de ${modality.name}`} text="Veja todos os seus jogos, com status de conferência, em Meus jogos." action={<span className="row"><Link className="btn btn--primary" href={`/jogos/novo?modalidade=${modality.id}`}>Cadastrar jogo</Link><Link className="btn btn--outline" href="/jogos">Abrir Meus jogos</Link></span>} /> },
         ]}
       />
     </div>
@@ -166,6 +167,7 @@ function StatsPanel({ modality, history }: { modality: Modality; history: Contes
         </table>
       </div>
       <p className="small muted" style={{ margin: 0 }}>Estatística descritiva do passado. Sorteios são independentes: frequência e atraso não preveem resultados.</p>
+      <Link className="btn btn--outline" href={`/analises?modalidade=${modality.id}`}>Ver análise completa</Link>
     </div>
   );
 }
