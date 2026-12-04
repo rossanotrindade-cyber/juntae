@@ -13,6 +13,7 @@ import { SUB_STATUS_LABEL } from "@/server/billing/subscriptions";
 import { STATE_LABEL } from "@/server/chat/service";
 import { can, isStaffRole, MODULE_PERMISSION, ROLE_LABEL, type Permission, type StaffRole } from "./staff";
 import { costReport } from "./costs";
+import { deliver, pushConfig, pushSender } from "@/server/push/webpush";
 import type { PoolInput } from "./pools";
 import type { Settings } from "./settings";
 
@@ -98,7 +99,10 @@ export async function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams)
     case "custos": return ok({ lines: costReport({ ocr: await scanQuota().completedInPeriod(), otp: await auth.otpSentCount(), push: 0 }), note: "Valores unitários e orçamentos fictícios até os contratos reais." });
     case "configuracoes": {
       const s = settingsStore();
-      return ok({ flags: s.flags(), settings: await s.get(), limits: PLAN_LIMITS, audit: (await auditLog().list({ entity: "settings" }, 20)) });
+      return ok({
+        flags: s.flags(), settings: await s.get(), limits: PLAN_LIMITS, audit: (await auditLog().list({ entity: "settings" }, 20)),
+        push: { configured: pushConfig() !== null, devices: await notifications().countSubscriptions() },
+      });
     }
     case "permissoes":
       return ok({
@@ -178,9 +182,10 @@ export async function moduleAction(mod: string, ctx: AdminCtx, body: Record<stri
       const list = CONTESTS[modality];
       const latest = [...list].reverse().find((c) => c.status === "published" || c.status === "awaiting-prizes");
       if (!latest) return err(409, "nothing_published");
-      const sent = await notifications().notifyPublished(modality, MODALITIES[modality].name, latest.number);
-      await audit("results.notified", "results", modality, { contest: latest.number, sent });
-      return ok({ contest: latest.number, sent });
+      const list2 = await notifications().notifyPublishedList(modality, MODALITIES[modality].name, latest.number);
+      const devices = await deliver(notifications(), pushSender(), list2);
+      await audit("results.notified", "results", modality, { contest: latest.number, sent: list2.length, devices });
+      return ok({ contest: latest.number, sent: list2.length, devices });
     }
     case "configuracoes:salvar": {
       const denied = need(ctx, "settings.manage"); if (denied) return denied;

@@ -242,10 +242,45 @@ function Costs({ data }: P) {
 
 const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
+const b64url = (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+/**
+ * Chaves VAPID geradas NO NAVEGADOR de quem está no admin (WebCrypto, P-256). Nada é enviado ao
+ * servidor: a pessoa copia e cola nas variáveis de ambiente da Vercel.
+ */
+function PushKeys({ push }: { push: { configured: boolean; devices: number } }) {
+  const [keys, setKeys] = useState<{ pub: string; priv: string } | null>(null);
+  async function generate() {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const pub = b64url(await crypto.subtle.exportKey("raw", pair.publicKey));
+    const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+    setKeys({ pub, priv: jwk.d ?? "" });
+  }
+  return (
+    <Card title="Avisos no aparelho (Web Push)">
+      <p style={{ margin: 0 }}>{push.configured ? `Ativo. ${push.devices} aparelho(s) inscrito(s).` : "Desligado: faltam as chaves VAPID nas variáveis de ambiente. Enquanto isso, a entrega é simulada."}</p>
+      {!push.configured && (
+        <>
+          <p className="small muted" style={{ margin: 0 }}>As chaves são geradas aqui no seu navegador e não passam pelo servidor nem por ninguém. Copie cada uma para a Vercel (Settings &gt; Environment Variables, ambiente Production) e faça um novo deploy.</p>
+          {!keys ? <button type="button" className="btn btn--outline" onClick={() => void generate()}>Gerar chaves</button> : (
+            <div className="stack" style={{ gap: 8 }}>
+              <label className="field">VAPID_PUBLIC_KEY<input className="input" readOnly value={keys.pub} onFocus={(e) => e.target.select()} /></label>
+              <label className="field">VAPID_PRIVATE_KEY (secreta: não envie para ninguém)<input className="input" readOnly value={keys.priv} onFocus={(e) => e.target.select()} /></label>
+              <label className="field">VAPID_SUBJECT<input className="input" readOnly value="mailto:seu-email-de-contato" onFocus={(e) => e.target.select()} /></label>
+              <p className="small muted" style={{ margin: 0 }}>Em VAPID_SUBJECT, troque pelo e-mail de contato do Juntaê. Ao sair desta página, as chaves somem daqui.</p>
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
 function SettingsPanel({ data, act }: P) {
   const [s, setS] = useState<Data>(data.settings);
   return (
     <>
+      {data.push && <PushKeys push={data.push} />}
       <Card title="Flags">
         <Table label="Feature flags" head={["Flag", "Valor", "Controle"]} rows={data.flags.map((f: Data) => [f.key, f.value ? "Ligada" : "Desligada", f.locked ? "Travada até o gate externo" : "—"])} />
         <label className="row"><input type="checkbox" checked={s.adjustable.resultNotifications} onChange={(e) => setS({ ...s, adjustable: { ...s.adjustable, resultNotifications: e.target.checked } })} /> Notificações de resultado</label>

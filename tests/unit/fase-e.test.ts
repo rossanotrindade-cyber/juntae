@@ -60,3 +60,37 @@ describe("infra", () => {
     expect(json({ a: [1, { b: "ok" }] }).status).toBe(200);
   });
 });
+
+describe("Web Push (VAPID)", () => {
+  it("só liga com chaves válidas; assina o pedido ao serviço de push", async () => {
+    const webpush = (await import("web-push")).default;
+    const { pushConfig } = await import("@/server/push/webpush");
+    const k = webpush.generateVAPIDKeys();
+    expect(pushConfig({})).toBeNull();
+    expect(pushConfig({ VAPID_PUBLIC_KEY: k.publicKey, VAPID_PRIVATE_KEY: "curta" })).toBeNull();
+    expect(pushConfig({ VAPID_PUBLIC_KEY: k.publicKey, VAPID_PRIVATE_KEY: k.privateKey, VAPID_SUBJECT: "ftp://x" })).toBeNull();
+    const cfg = pushConfig({ VAPID_PUBLIC_KEY: k.publicKey, VAPID_PRIVATE_KEY: k.privateKey, VAPID_SUBJECT: "mailto:contato@exemplo.com" })!;
+    expect(cfg.publicKey).toBe(k.publicKey);
+    // inscrição com chave ECDH real de um "navegador": a biblioteca cifra e assina com as nossas chaves
+    const { createECDH, randomBytes } = await import("node:crypto");
+    const browser = createECDH("prime256v1"); browser.generateKeys();
+    const sub = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: browser.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") } };
+    const req = webpush.generateRequestDetails(sub, JSON.stringify({ title: "t" }), { vapidDetails: cfg, TTL: 60 });
+    expect(req.endpoint).toBe(sub.endpoint);
+    expect(String(req.headers.Authorization)).toMatch(/^vapid t=.+, k=/);
+    expect(req.headers["Content-Encoding"]).toBe("aes128gcm");
+  });
+
+  it("aceita só inscrições de serviços de push conhecidos, com chaves no formato certo", async () => {
+    const { validateSubscription } = await import("@/server/push/webpush");
+    const keys = { p256dh: "B".repeat(87), auth: "a".repeat(22) };
+    expect(validateSubscription({ endpoint: "https://fcm.googleapis.com/fcm/send/x", keys })).not.toBeNull();
+    expect(validateSubscription({ endpoint: "https://web.push.apple.com/QK", keys })).not.toBeNull();
+    expect(validateSubscription({ endpoint: "https://wns2-par02p.notify.windows.com/w/?token=1", keys })).not.toBeNull();
+    for (const endpoint of ["http://fcm.googleapis.com/x", "https://evil.example.com/x", "https://fcm.googleapis.com.evil.com/x", "https://fcm.googleapis.com:8443/x", "https://u:p@fcm.googleapis.com/x", "https://169.254.169.254/latest"]) {
+      expect(validateSubscription({ endpoint, keys })).toBeNull();
+    }
+    expect(validateSubscription({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "curta", auth: keys.auth } })).toBeNull();
+    expect(validateSubscription(null)).toBeNull();
+  });
+});

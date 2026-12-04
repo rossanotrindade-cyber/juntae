@@ -126,3 +126,33 @@ test.describe("Fase E — conta e dados pessoais", () => {
     await expect(page.getByLabel("Seu nome")).toBeVisible();
   });
 });
+
+test.describe("Fase E — avisos no aparelho e segurança", () => {
+  test("admin gera chaves VAPID no próprio navegador; sem chaves, a entrega segue simulada", async ({ page }) => {
+    await isolate(page);
+    await signUp(page, undefined, "Admin Chaves");
+    expect((await page.request.post("/api/dev/equipe", { data: { role: "admin" } })).status()).toBe(200);
+    const sent: string[] = [];
+    page.on("request", (r) => { if (r.method() === "POST") sent.push(r.url()); });
+    await page.goto("/admin/configuracoes");
+    await expect(page.getByText(/Desligado: faltam as chaves VAPID/)).toBeVisible();
+    await page.getByRole("button", { name: "Gerar chaves" }).click();
+    const pub = await page.getByLabel("VAPID_PUBLIC_KEY").inputValue();
+    const priv = await page.getByLabel(/VAPID_PRIVATE_KEY/).inputValue();
+    expect(pub).toMatch(/^[A-Za-z0-9_-]{87}$/);
+    expect(priv).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(sent).toEqual([]); // nada foi enviado ao servidor
+    const n = await (await page.request.get("/api/notificacoes")).json();
+    expect(n).toMatchObject({ delivery: "simulada", pushPublicKey: null });
+    expect((await page.request.post("/api/notificacoes/aparelho", { data: { action: "inscrever", subscription: {} } })).status()).toBe(409);
+  });
+
+  test("cabeçalhos de segurança em produção", async ({ page }) => {
+    const res = await page.goto("/");
+    const h = res!.headers();
+    expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(h["content-security-policy"]).toContain("object-src 'none'");
+    expect(h["x-frame-options"]).toBe("DENY");
+    expect(h["strict-transport-security"]).toContain("max-age=");
+  });
+});

@@ -8,6 +8,7 @@ import { AUTH_POLICY, LEGAL_VERSIONS } from "@/server/auth/policy";
 import { signBody, type WebhookEvent } from "@/server/billing/subscriptions";
 import type { Actor } from "@/server/chat/service";
 import { deleteAccount, exportData } from "@/server/account";
+import { deliver, MockPushSender } from "@/server/push/webpush";
 import { allBackends, type Services } from "../support/backends";
 
 const megaGame = (id: string, numbers = [1, 2, 3, 4, 5, 6]): Game => ({ id, modality: "mega-sena", entry: { kind: "pick", numbers }, firstContest: 100, contestsCount: 1 });
@@ -536,6 +537,37 @@ for (const backend of allBackends()) {
         expect(await s.push.outbox(u2)).toHaveLength(0);
         expect(await s.push.subscribers()).toBe(2);
         expect((await s.push.getPrefs(u3)).modalities).toEqual(["quina"]);
+      });
+
+      it("avisos no aparelho: inscrição por dono, entrega só das novas e limpeza das expiradas", async () => {
+        const u1 = (await signUp(s, "Ana Souza")).profile.id;
+        const u2 = (await signUp(s, "Bruno Lima")).profile.id;
+        const sub = (n: string) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${n}`, keys: { p256dh: "B".repeat(87), auth: "a".repeat(22) } });
+        await s.push.saveSubscription(u1, sub("um"));
+        await s.push.saveSubscription(u1, sub("dois"));
+        await s.push.saveSubscription(u2, sub("tres"));
+        expect(await s.push.removeSubscription(u2, sub("um").endpoint)).toBe(false); // só o dono remove
+        expect(await s.push.subscriptionsOf(u1)).toHaveLength(2);
+        await s.push.saveSubscription(u2, sub("dois")); // mesmo aparelho, outra conta: a inscrição muda de dono
+        expect((await s.push.subscriptionsOf(u1)).map((x) => x.endpoint)).toEqual([sub("um").endpoint]);
+        expect(await s.push.countSubscriptions()).toBe(3);
+
+        await s.push.setPrefs(u1, { enabled: true, modalities: ["mega-sena"] });
+        await s.push.setPrefs(u2, { enabled: true, modalities: ["mega-sena"] });
+        const first = await s.push.notifyPublishedList("mega-sena", "Mega-Sena", 2900);
+        expect(first.map((o) => o.userId).sort()).toEqual([u1, u2].sort());
+        expect(await s.push.notifyPublishedList("mega-sena", "Mega-Sena", 2900)).toEqual([]); // sem duplicar
+
+        const sender = new MockPushSender();
+        sender.expired.add(sub("tres").endpoint);
+        const report = await deliver(s.push, sender, first);
+        expect(report).toEqual({ sent: 2, expired: 1, failed: 0 });
+        expect(JSON.parse(sender.sent[0]!.payload)).toMatchObject({ title: "Resultado da Mega-Sena", url: "/loterias/mega-sena" });
+        expect((await s.push.subscriptionsOf(u2)).map((x) => x.endpoint)).toEqual([sub("dois").endpoint]); // expirada saiu
+        expect(await deliver(s.push, null, first)).toEqual({ sent: 0, expired: 0, failed: 0 }); // sem chaves: simulado
+
+        await s.push.forgetUser(u1);
+        expect(await s.push.subscriptionsOf(u1)).toEqual([]);
       });
 
       it("métricas: funil com denominador, eventos únicos, ativos", async () => {
