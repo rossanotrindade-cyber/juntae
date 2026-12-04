@@ -207,6 +207,8 @@ img, svg { max-width: 100%; }
   background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-lg);
   padding: 16px; box-shadow: var(--shadow-1); min-width: 0;
 }
+.card--highlight { border: 2px solid var(--c-accent); border-left-width: 6px; background: linear-gradient(180deg, color-mix(in srgb, var(--c-accent) 14%, var(--c-surface)), var(--c-surface) 70%); }
+.card__badge { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; background: var(--c-accent); color: var(--c-accent-ink); flex: none; }
 .card--link { text-decoration: none; color: inherit; display: block; }
 .card--link:hover { border-color: var(--c-primary); }
 .card-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }

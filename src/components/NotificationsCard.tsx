@@ -102,8 +102,13 @@ export function NotificationsCard() {
   }
 
   return (
-    <section className="card stack" aria-labelledby="notif">
-      <h2 id="notif" style={{ margin: 0 }}>Notificações de resultados</h2>
+    <section className="card card--highlight stack" aria-labelledby="notif" data-testid="notifications-card">
+      <h2 id="notif" className="row" style={{ margin: 0 }}>
+        <span className="card__badge" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
+        </span>
+        Notificações de resultados
+      </h2>
       {!d.available && <p className="small muted" style={{ margin: 0 }}>Notificações pausadas pela equipe no momento.</p>}
       <label className="row"><input type="checkbox" checked={d.prefs.enabled} onChange={(e) => { setMsg(null); setD({ ...d, prefs: { ...d.prefs, enabled: e.target.checked } }); }} /> Quero ser avisado quando um resultado for publicado</label>
       <fieldset className="field" disabled={!d.prefs.enabled}>
@@ -114,7 +119,7 @@ export function NotificationsCard() {
           ))}
         </div>
       </fieldset>
-      <button type="button" className="btn btn--outline" disabled={busy} onClick={() => void save()}>Salvar preferências</button>
+      <button type="button" className="btn btn--accent" disabled={busy} onClick={() => void save()}>Salvar preferências</button>
       {msg && <p className="small" role="status" style={{ margin: 0 }}>{msg}</p>}
       {d.pushPublicKey && device && <p className="small" data-testid="push-device" style={{ margin: 0 }}>{DEVICE_TEXT[device]}</p>}
       {d.pushPublicKey && device === "on" && <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => void test()}>Enviar aviso de teste</button>}
