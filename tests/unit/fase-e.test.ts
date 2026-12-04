@@ -33,7 +33,7 @@ describe("segredo de autenticação", () => {
 
 describe("primeiro admin do site publicado", () => {
   it("só telefones listados viram admin, uma vez, sem sobrescrever papel existente", async () => {
-    vi.stubEnv("BOOTSTRAP_ADMIN_PHONES", "+5511987654321, lixo ,+5521999990000");
+    vi.stubEnv("BOOTSTRAP_ADMIN_PHONES", "+55 11 98765-4321, lixo ;(21) 99999-0000");
     const { maybeBootstrapAdmin, bootstrapPhones } = await import("@/server/admin/bootstrap");
     const { staffDirectory, auditLog, resetContextForTests } = await import("@/server/context");
     resetContextForTests();

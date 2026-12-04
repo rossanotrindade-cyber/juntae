@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { authService } from "@/server/auth/service";
 import { staffDirectory } from "@/server/context";
 import { can, MODULE_PERMISSION } from "@/server/admin/staff";
+import { maybeBootstrapAdmin } from "@/server/admin/bootstrap";
 
 /**
  * Deny-by-default para a administração (§7): sessão válida + papel de equipe com a permissão do
@@ -10,6 +11,7 @@ import { can, MODULE_PERMISSION } from "@/server/admin/staff";
  */
 export async function proxy(request: NextRequest) {
   const profile = await authService().peek(request.cookies.get("jt_session")?.value);
+  if (profile) await maybeBootstrapAdmin(profile);
   const role = profile ? await staffDirectory().roleOf(profile.id) : null;
   const parts = request.nextUrl.pathname.split("/");
   const slug = parts[1] === "chat" ? "atendimento" : parts[2];
