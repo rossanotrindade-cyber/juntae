@@ -25,6 +25,8 @@ export type SaveResult =
   | { ok: false; code: "invalid_game" | "limit_reached" | "conflict"; errors?: string[]; count?: number; limit?: number };
 
 export interface GameRepo {
+  /** Exclusão de conta (LGPD): apaga os dados do usuário. No banco, a cascata do perfil já remove; aqui fica explícito. */
+  forgetUser(userId: string): Promise<void>;
   list(userId: string): Promise<StoredGame[]>;
   count(userId: string): Promise<number>;
   save(userId: string, plan: PlanId, game: Game): Promise<SaveResult>;
@@ -32,6 +34,7 @@ export interface GameRepo {
 }
 
 export class GameStore implements GameRepo {
+  async forgetUser(userId: string) { for (const [k, g] of this.games) if (g.userId === userId) this.games.delete(k); }
   private games = new Map<string, StoredGame>(); // id → registro
   constructor(private clock: () => number = () => Date.now()) {}
 

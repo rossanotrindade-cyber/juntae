@@ -12,6 +12,8 @@ export interface Outbox { key: string; userId: string; title: string; body: stri
 export interface PushAdapter { readonly kind: "mock" | "webpush"; send(userId: string, n: { title: string; body: string; url: string }): Promise<void> | void }
 
 export interface NotificationRepo {
+  /** Exclusão de conta (LGPD): apaga os dados do usuário. No banco, a cascata do perfil já remove; aqui fica explícito. */
+  forgetUser(userId: string): Promise<void>;
   getPrefs(userId: string): Promise<PushPrefs>;
   setPrefs(userId: string, p: { enabled: boolean; modalities: ModalityId[] }): Promise<PushPrefs>;
   notifyPublished(modality: ModalityId, modalityName: string, contest: number): Promise<number>;
@@ -25,6 +27,7 @@ const message = (modalityName: string, modality: ModalityId, contest: number) =>
 const EMPTY: PushPrefs = { enabled: false, modalities: [], updatedAt: "" };
 
 export class NotificationService implements NotificationRepo {
+  async forgetUser(userId: string) { this.prefs.delete(userId); for (const [k, o] of this.sent) if (o.userId === userId) this.sent.delete(k); }
   private prefs = new Map<string, PushPrefs>();
   private sent = new Map<string, Outbox>();
   constructor(private clock: () => number = () => Date.now()) {}
@@ -55,6 +58,11 @@ const isoOf = (v: unknown) => new Date(v instanceof Date ? v : String(v)).toISOS
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class PgNotificationService implements NotificationRepo {
+  async forgetUser(userId: string) {
+    if (!UUID.test(userId)) return;
+    await this.sql.query("delete from notifications_sent where profile_id = $1", [userId]);
+    await this.sql.query("delete from push_prefs where profile_id = $1", [userId]);
+  }
   constructor(private sql: Sql, private clock: () => number = () => Date.now()) {}
   async getPrefs(userId: string): Promise<PushPrefs> {
     if (!UUID.test(userId)) return { ...EMPTY };

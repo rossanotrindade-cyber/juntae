@@ -61,6 +61,8 @@ export type ProcessResult =
   | { ok: false; status: number; code: string };
 
 export interface SubRepo {
+  /** Exclusão de conta (LGPD): apaga os dados do usuário. No banco, a cascata do perfil já remove; aqui fica explícito. */
+  forgetUser(userId: string): Promise<void>;
   /** Executa fn com exclusão mútua pela chave (transação + trava no banco). */
   locked<T>(key: string, fn: (repo: SubRepo) => Promise<T>): Promise<T>;
   insertCheckout(c: Checkout): Promise<void>;
@@ -76,6 +78,10 @@ export interface SubRepo {
 }
 
 export class MemorySubRepo implements SubRepo {
+  async forgetUser(userId: string) {
+    for (const [k, c] of this.checkouts) if (c.userId === userId) this.checkouts.delete(k);
+    for (const [k, x] of this.subscriptions) if (x.userId === userId) this.subscriptions.delete(k);
+  }
   readonly checkouts = new Map<string, Checkout>();
   readonly subscriptions = new Map<string, Subscription>();
   readonly events = new Map<string, StoredEvent>();
@@ -109,6 +115,11 @@ const toSub = (r: SubRow): Subscription => ({
 });
 
 export class PgSubRepo implements SubRepo {
+  async forgetUser(userId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) return;
+    await this.sql.query("delete from subscriptions where profile_id = $1", [userId]);
+    await this.sql.query("delete from checkouts where profile_id = $1", [userId]);
+  }
   constructor(private sql: Sql) {}
   async locked<T>(key: string, fn: (repo: SubRepo) => Promise<T>): Promise<T> {
     return this.sql.tx(async (q) => {

@@ -61,6 +61,13 @@ export async function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams)
           staffRole: await staffDirectory().roleOf(u.id), sessions: await auth.activeSessions(u.id),
         }))),
         canAct: can(ctx.role, "users.act"),
+        // pedidos de recuperação: o número novo completo só para quem pode agir (a equipe liga para confirmar a identidade)
+        recoveries: can(ctx.role, "users.act")
+          ? await Promise.all((await auth.listRecoveries("pending")).map(async (r) => {
+            const acct = users.find((x) => x.id === r.userId);
+            return { id: r.id, accountName: acct?.name ?? "—", oldPhone: acct ? maskPhone(acct.phoneE164) : "—", nameGiven: r.nameGiven, newPhone: r.newPhone, createdAt: r.createdAt };
+          }))
+          : [],
       });
     }
     case "assinaturas": {
@@ -116,6 +123,15 @@ export async function moduleAction(mod: string, ctx: AdminCtx, body: Record<stri
       await authService().revokeAllSessions(id);
       await audit("user.sessions_revoked", "profile", id);
       return ok({ status: "revoked" });
+    }
+    case "usuarios:recuperacao_aprovar":
+    case "usuarios:recuperacao_recusar": {
+      const denied = need(ctx, "users.act"); if (denied) return denied;
+      const id = String(body.id ?? "");
+      const r = await authService().decideRecovery(id, action === "recuperacao_aprovar", `user:${ctx.userId}`);
+      if (!r.ok) return err(r.status, r.code, r.message);
+      await audit(`user.recovery_${r.outcome}`, "recovery", id);
+      return ok({ status: r.outcome });
     }
     case "assinaturas:reconciliar": {
       const denied = need(ctx, "subs.reconcile"); if (denied) return denied;

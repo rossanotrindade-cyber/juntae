@@ -13,9 +13,10 @@ Regra da Fase E: cada integração real só é ligada depois que o seu gate esti
 | Ligar Supabase → Vercel pela integração oficial (chaves vão direto, sem passar por ninguém) | Rossano | ✅ Feito |
 | Trocar os serviços em memória por repositórios Postgres, mantendo os mesmos contratos e testes | Claude | ✅ Feito (suíte de contrato em memória, PGlite e Postgres 16) |
 | Aplicar as migrations automaticamente no build | Claude | ✅ Feito (`scripts/migrate.mjs`) |
-| Validar cadastro, sessão e admin no site publicado | Claude + Rossano | Pendente (após o merge) |
+| Validar cadastro, sessão e admin no site publicado | Claude + Rossano | ✅ Deploy aplicou as migrations; Rossano testou o site em 04/12/2026 |
 | Definir `BOOTSTRAP_ADMIN_PHONES` (telefone do proprietário) na Vercel para virar admin | Rossano | Pendente |
 | Definir `AUTH_SECRET` e `BILLING_WEBHOOK_SECRET` próprios antes de produção | Rossano | Pendente (hoje: derivado do segredo JWT / mock) |
+| Direitos do titular (exportar, corrigir, excluir), aparelhos, troca de número e recuperação de acesso | Claude | ✅ Feito (Fase E parte 2, `docs/conta.md`) |
 | Validar no preview: instalação PWA e push em iOS Safari e Android Chrome reais | Rossano (aparelhos) + Claude (roteiro) | Pendente |
 
 ## 2. Gates externos (cada um libera só a sua integração)

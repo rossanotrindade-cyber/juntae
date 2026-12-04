@@ -40,5 +40,8 @@ POSTGRES_URL=postgres://postgres@localhost:54329/juntae_e2e npm run test:e2e    
 - Conexão do build com o banco: se falhar, o deploy para (preferível a publicar código com esquema desatualizado).
 - Repositório público: nenhum segredo está no código, mas revisar a visibilidade.
 
+## Parte 2 — conta do titular (sem gates externos)
+Ver [conta.md](conta.md): exportar, corrigir, consentimento e excluir (LGPD); aparelhos conectados; troca de número; recuperação de acesso com aprovação da equipe. Migration `20261204000500_fase_e_conta.sql`. Evidências em `/mnt/project-files/juntae/fase-e/`.
+
 ## Próximas partes (dependem de gates externos)
 Ver [lancamento.md](lancamento.md): Perfect Pay (assinatura real), Twilio Verify (código por WhatsApp), OCR real, permissão da fonte de resultados, revisão jurídica, INPI e domínio.

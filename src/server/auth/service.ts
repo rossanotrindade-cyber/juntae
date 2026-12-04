@@ -85,10 +85,8 @@ export class AuthService {
     return { ok: true, masked: phone.masked, ...(exposeDevCode() ? { devCode: code } : {}) };
   }
 
-  async verify(phoneInput: string, code: string, userAgent?: string): Promise<
-    | { ok: true; kind: "session"; token: string; profile: Profile }
-    | { ok: true; kind: "signup"; ticket: string }
-    | AuthError> {
+  /** Confere o código (tentativas atômicas, uso único). Usado no login, na troca de número e na recuperação. */
+  private async checkCode(phoneInput: string, code: string): Promise<{ ok: true; e164: string } | AuthError> {
     const phone = normalizeBrazilianWhatsApp(phoneInput);
     if (!phone.ok) return fail("invalid_phone", phone.error);
     const current = await this.repo.getOtp(phone.e164);
@@ -104,6 +102,17 @@ export class AuthService {
       return fail("wrong_code", "Código incorreto", 401);
     }
     if (!(await this.repo.consumeOtp(phone.e164, rec.codeHash))) return fail("no_code", "Peça um código primeiro"); // uso único
+    return { ok: true, e164: phone.e164 };
+  }
+
+  async verify(phoneInput: string, code: string, userAgent?: string): Promise<
+    | { ok: true; kind: "session"; token: string; profile: Profile }
+    | { ok: true; kind: "signup"; ticket: string }
+    | AuthError> {
+    const checked = await this.checkCode(phoneInput, code);
+    if (!checked.ok) return checked;
+    const phone = { e164: checked.e164 };
+    const now = this.clock();
     const userId = await this.repo.profileIdByPhone(phone.e164);
     if (userId) {
       const profile = await this.repo.profileById(userId);
@@ -200,11 +209,114 @@ export class AuthService {
   /** Revoga todas as sessões de todas as famílias do usuário (ação administrativa auditada). */
   async revokeAllSessions(userId: string) { await this.logoutAll(userId); }
 
+  /* ------------------------- Conta do titular (LGPD) ------------------------- */
+
+  async updateName(userId: string, name: string): Promise<{ ok: true } | AuthError> {
+    const err = validateName(name);
+    if (err) return fail("invalid_name", err);
+    await this.repo.updateName(userId, name.trim().replace(/\s+/g, " "), this.clock());
+    return { ok: true };
+  }
+
+  async setMarketing(userId: string, granted: boolean) { await this.repo.setMarketing(userId, granted === true, this.clock()); }
+  consentHistory(userId: string) { return this.repo.consentHistory(userId); }
+
+  /** Família (aparelho) da sessão atual, para marcar "este aparelho" e não desconectá-lo por engano. */
+  async currentFamily(token: string | undefined): Promise<string | null> {
+    if (!token) return null;
+    return (await this.repo.sessionByHash(hmac(`session:${token}`)))?.familyId ?? null;
+  }
+
+  /** Aparelhos conectados (sessões vigentes, sem as expiradas). */
+  async devices(userId: string) {
+    const now = this.clock();
+    return (await this.repo.listSessions(userId))
+      .filter((s) => now - s.lastUsedAt <= AUTH_POLICY.session.idleTtlMs && now - s.familyCreatedAt <= AUTH_POLICY.session.absoluteTtlMs)
+      .map((s) => ({ id: s.familyId, since: new Date(s.familyCreatedAt).toISOString(), lastUsedAt: new Date(s.lastUsedAt).toISOString(), device: describeDevice(s.userAgent) }));
+  }
+
+  revokeDevice(userId: string, familyId: string) { return this.repo.revokeFamilyOf(userId, familyId, this.clock()); }
+
+  /**
+   * Troca de número, passo 1: o titular logado pede código para o número NOVO.
+   * Número de outra conta é recusado (ninguém "toma" um número já cadastrado).
+   */
+  async startPhoneChange(userId: string, phoneInput: string, ip: string) {
+    const phone = normalizeBrazilianWhatsApp(phoneInput);
+    if (!phone.ok) return fail("invalid_phone", phone.error);
+    const owner = await this.repo.profileIdByPhone(phone.e164);
+    if (owner === userId) return fail("same_phone", "Este já é o seu número");
+    if (owner) return fail("phone_taken", "Este número já tem cadastro. Use outro número", 409);
+    return this.start(phone.e164, ip);
+  }
+
+  /** Passo 2: código do número novo confere → troca, encerra as sessões e abre uma nova neste aparelho. */
+  async confirmPhoneChange(userId: string, phoneInput: string, code: string, userAgent?: string): Promise<{ ok: true; token: string; profile: Profile } | AuthError> {
+    const checked = await this.checkCode(phoneInput, code);
+    if (!checked.ok) return checked;
+    if (!(await this.repo.changePhone(userId, checked.e164, this.clock()))) return fail("phone_taken", "Este número já tem cadastro. Use outro número", 409);
+    await this.repo.revokeUser(userId, this.clock());
+    const token = await this.createSession(userId, userAgent);
+    const profile = await this.repo.profileById(userId);
+    return { ok: true, token, profile: profile! };
+  }
+
+  /**
+   * Recuperação quando o titular perdeu o número antigo (mecanismo excepcional, docs/conta.md):
+   * confirma o número NOVO por código e abre um pedido que a equipe analisa manualmente.
+   * A resposta é a mesma exista ou não conta no número antigo (não revela quem tem cadastro).
+   */
+  async requestRecovery(input: { oldPhone: string; newPhone: string; code: string; name: string }): Promise<{ ok: true } | AuthError> {
+    const old = normalizeBrazilianWhatsApp(input.oldPhone);
+    if (!old.ok) return fail("invalid_phone", old.error);
+    const nameErr = validateName(input.name);
+    if (nameErr) return fail("invalid_name", nameErr);
+    const checked = await this.checkCode(input.newPhone, input.code);
+    if (!checked.ok) return checked;
+    if (checked.e164 === old.e164) return fail("same_phone", "Se você ainda usa este número, basta entrar com o código");
+    if (await this.repo.profileIdByPhone(checked.e164)) return fail("phone_taken", "O número novo já tem cadastro. Use outro número", 409);
+    const userId = await this.repo.profileIdByPhone(old.e164);
+    if (userId) await this.repo.insertRecovery({ userId, newPhone: checked.e164, nameGiven: input.name.trim().replace(/\s+/g, " "), atMs: this.clock() });
+    return { ok: true };
+  }
+
+  listRecoveries(status?: "pending" | "approved" | "rejected") { return this.repo.listRecoveries(status); }
+
+  /** Decisão da equipe. Aprovar troca o número (se continuar livre) e encerra todas as sessões. */
+  async decideRecovery(id: string, approve: boolean, by: string): Promise<{ ok: true; outcome: string } | AuthError> {
+    const req = await this.repo.getRecovery(id);
+    if (!req || req.status !== "pending") return fail("not_pending", "Pedido não está mais pendente", 409);
+    if (!approve) {
+      const r = await this.repo.decideRecovery(id, "rejected", by, "recusado pela equipe", this.clock());
+      return r ? { ok: true, outcome: "rejected" } : fail("not_pending", "Pedido não está mais pendente", 409);
+    }
+    const owner = await this.repo.profileIdByPhone(req.newPhone);
+    if (owner && owner !== req.userId) return fail("phone_taken", "O número novo passou a ter outro cadastro; recuse e peça um novo pedido ao titular", 409);
+    const r = await this.repo.decideRecovery(id, "approved", by, "aprovado pela equipe", this.clock());
+    if (!r) return fail("not_pending", "Pedido não está mais pendente", 409);
+    if (!(await this.repo.changePhone(req.userId, req.newPhone, this.clock()))) {
+      return fail("phone_taken", "O número novo passou a ter outro cadastro; peça um novo pedido ao titular", 409);
+    }
+    await this.repo.revokeUser(req.userId, this.clock());
+    return { ok: true, outcome: "approved" };
+  }
+
+  /** Remove o perfil e as sessões. A remoção dos dados ligados fica em account.ts. */
+  deleteProfile(userId: string) { return this.repo.deleteProfile(userId); }
+
   activeSessions(userId: string) { return this.repo.countActiveSessions(userId); }
   getProfile(userId: string) { return this.repo.profileById(userId); }
   listProfiles() { return this.repo.listProfiles(); }
   /** Envios de código (custos operacionais). */
   otpSentCount() { return this.repo.counter("otp_sent"); }
+}
+
+/** Descrição curta e sem identificadores do aparelho, a partir do user-agent. */
+export function describeDevice(ua?: string): string {
+  if (!ua) return "Aparelho desconhecido";
+  const os = /iPhone|iPad/.test(ua) ? "iPhone/iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X|Macintosh/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "Outro sistema";
+  const browser = /Edg\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "navegador";
+  return `${browser} em ${os}`;
 }
 
 /** Instância única do processo: banco quando configurado, memória em desenvolvimento/testes. */

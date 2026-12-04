@@ -5,6 +5,8 @@ import type { Attachment, Conversation, Message, QueueEvent } from "./service";
 export type ChatStats = { waiting: number; active: number; closed: number; avgFirstResponseSec: number | null; transfers: number };
 
 export interface ChatRepo {
+  /** Exclusão de conta (LGPD): apaga os dados do usuário. No banco, a cascata do perfil já remove; aqui fica explícito. */
+  forgetUser(userId: string): Promise<void>;
   /** Exclusão mútua por chave (no banco: transação + trava). Dentro, use apenas o repo recebido. */
   locked<T>(key: string, fn: (r: ChatRepo) => Promise<T>): Promise<T>;
   findOpen(userId: string, poolId: string): Promise<Conversation | null>;
@@ -37,6 +39,13 @@ function computeStats(all: Conversation[], transfers: number): ChatStats {
 }
 
 export class MemoryChatRepo implements ChatRepo {
+  async forgetUser(userId: string) {
+    const ids = new Set([...this.conversations.values()].filter((c) => c.userId === userId).map((c) => c.id));
+    for (const id of ids) this.conversations.delete(id);
+    this.messages = this.messages.filter((m) => !ids.has(m.conversationId));
+    for (const [k, a] of this.attachments) if (ids.has(a.conversationId)) this.attachments.delete(k);
+    this.queueEvents = this.queueEvents.filter((e) => !ids.has(e.conversationId));
+  }
   private conversations = new Map<string, Conversation>();
   private messages: Message[] = [];
   private attachments = new Map<string, Attachment>();
@@ -99,6 +108,7 @@ const toMsg = (r: MsgRow): Message => ({
 });
 
 export class PgChatRepo implements ChatRepo {
+  async forgetUser(userId: string) { if (UUID.test(userId)) await this.sql.query("delete from conversations where profile_id = $1", [userId]); }
   constructor(private sql: Sql) {}
 
   async locked<T>(key: string, fn: (r: ChatRepo) => Promise<T>): Promise<T> {

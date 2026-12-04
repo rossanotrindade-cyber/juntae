@@ -7,6 +7,7 @@ import type { Game } from "@/domain/games";
 import { AUTH_POLICY, LEGAL_VERSIONS } from "@/server/auth/policy";
 import { signBody, type WebhookEvent } from "@/server/billing/subscriptions";
 import type { Actor } from "@/server/chat/service";
+import { deleteAccount, exportData } from "@/server/account";
 import { allBackends, type Services } from "../support/backends";
 
 const megaGame = (id: string, numbers = [1, 2, 3, 4, 5, 6]): Game => ({ id, modality: "mega-sena", entry: { kind: "pick", numbers }, firstContest: 100, contestsCount: 1 });
@@ -31,6 +32,144 @@ for (const backend of allBackends()) {
     beforeAll(() => backend.setup(), 60_000);
     afterAll(() => backend.teardown());
     beforeEach(async () => { s = await backend.fresh(); });
+
+    /* ------------------------------------------------- conta do titular --- */
+    describe("conta do titular (LGPD, aparelhos, número)", () => {
+      async function loginAgain(s: Services, phone: { input: string; e164: string }, ua = "Mozilla/5.0 (iPhone) Safari/604.1") {
+        s.clock.tick(AUTH_POLICY.otp.resendCooldownMs);
+        await s.auth.start(phone.input, "2.2.2.2");
+        const v = await s.auth.verify(phone.input, s.delivery.outbox.get(phone.e164)!, ua);
+        if (!v.ok || v.kind !== "session") throw new Error("esperava sessão");
+        return v.token;
+      }
+
+      it("corrige nome e muda consentimento de marketing com prova registrada", async () => {
+        const { profile } = await signUp(s, "Ana Souza", { marketing: true });
+        expect(await s.auth.updateName(profile.id, "<b>")).toMatchObject({ code: "invalid_name" });
+        expect((await s.auth.updateName(profile.id, "  Ana   Souza Lima ")).ok).toBe(true);
+        await s.auth.setMarketing(profile.id, false);
+        expect(await s.auth.getProfile(profile.id)).toMatchObject({ name: "Ana Souza Lima", marketingConsent: { granted: false } });
+        const hist = await s.auth.consentHistory(profile.id);
+        expect(hist.filter((h) => h.kind === "marketing").at(-1)).toMatchObject({ granted: false });
+        expect(hist.map((h) => h.kind)).toEqual(expect.arrayContaining(["adult", "terms", "privacy"]));
+      });
+
+      it("lista aparelhos e desconecta só o escolhido, só do próprio dono", async () => {
+        const a = await signUp(s, "Ana Souza");
+        const tokenB = await loginAgain(s, a.phone);
+        const devices = await s.auth.devices(a.profile.id);
+        expect(devices).toHaveLength(2);
+        expect(devices.map((d) => d.device)).toContain("Safari em iPhone/iPad");
+        const famA = await s.auth.currentFamily(a.token);
+        const famB = await s.auth.currentFamily(tokenB);
+        const other = await signUp(s, "Bruno Lima");
+        expect(await s.auth.revokeDevice(other.profile.id, famB!)).toBe(false);
+        expect(await s.auth.revokeDevice(a.profile.id, famB!)).toBe(true);
+        expect((await s.auth.authenticate(tokenB)).ok).toBe(false);
+        expect((await s.auth.authenticate(a.token)).ok).toBe(true);
+        expect((await s.auth.devices(a.profile.id)).map((d) => d.id)).toEqual([famA]);
+      });
+
+      it("troca de número: código no número novo, recusa número de outra conta e encerra as sessões", async () => {
+        const a = await signUp(s, "Ana Souza");
+        const b = await signUp(s, "Bruno Lima");
+        expect(await s.auth.startPhoneChange(a.profile.id, b.phone.input, "3.3.3.3")).toMatchObject({ code: "phone_taken" });
+        expect(await s.auth.startPhoneChange(a.profile.id, a.phone.input, "3.3.3.3")).toMatchObject({ code: "same_phone" });
+        const fresh = nextPhone();
+        expect((await s.auth.startPhoneChange(a.profile.id, fresh.input, "3.3.3.3")).ok).toBe(true);
+        const code = s.delivery.outbox.get(fresh.e164)!;
+        expect(await s.auth.confirmPhoneChange(a.profile.id, fresh.input, code === "000000" ? "111111" : "000000")).toMatchObject({ code: "wrong_code" });
+        const r = await s.auth.confirmPhoneChange(a.profile.id, fresh.input, code);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.profile.phoneE164).toBe(fresh.e164);
+        expect((await s.auth.authenticate(a.token)).ok).toBe(false);
+        expect((await s.auth.authenticate(r.token)).ok).toBe(true);
+        // o número antigo ficou livre: entrar com ele leva a um cadastro novo, não à conta da Ana
+        s.clock.tick(AUTH_POLICY.otp.resendCooldownMs);
+        await s.auth.start(a.phone.input, "3.3.3.3");
+        expect(await s.auth.verify(a.phone.input, s.delivery.outbox.get(a.phone.e164)!)).toMatchObject({ ok: true, kind: "signup" });
+        expect((await s.auth.consentHistory(a.profile.id)).some((h) => h.kind === "phone_change")).toBe(true);
+      });
+
+      it("duas contas disputando o mesmo número: só uma leva", async () => {
+        const a = await signUp(s, "Ana Souza");
+        const b = await signUp(s, "Bruno Lima");
+        const target = nextPhone();
+        const r = await Promise.all([s.auth.repo.changePhone(a.profile.id, target.e164, s.clock.now), s.auth.repo.changePhone(b.profile.id, target.e164, s.clock.now)]);
+        expect(r.filter(Boolean)).toHaveLength(1);
+      });
+
+      it("recuperação: pedido com número novo verificado, sem revelar cadastro, decidido uma única vez", async () => {
+        const a = await signUp(s, "Ana Souza");
+        const newPhone = nextPhone();
+        const ask = async (old: string, name = "Ana Souza") => {
+          s.clock.tick(AUTH_POLICY.otp.resendCooldownMs);
+          await s.auth.start(newPhone.input, "4.4.4.4");
+          return s.auth.requestRecovery({ oldPhone: old, newPhone: newPhone.input, code: s.delivery.outbox.get(newPhone.e164)!, name });
+        };
+        expect(await ask(nextPhone().input)).toEqual({ ok: true }); // número sem conta: mesma resposta
+        expect(await s.auth.listRecoveries("pending")).toHaveLength(0);
+        expect(await ask(a.phone.input)).toEqual({ ok: true });
+        expect(await ask(a.phone.input)).toEqual({ ok: true }); // repetido: continua um só pendente
+        const pending = await s.auth.listRecoveries("pending");
+        expect(pending).toHaveLength(1);
+        expect(pending[0]).toMatchObject({ userId: a.profile.id, newPhone: newPhone.e164, nameGiven: "Ana Souza" });
+        expect((await s.auth.getProfile(a.profile.id))!.phoneE164).toBe(a.phone.e164); // nada muda antes da equipe
+        const decisions = await Promise.all([s.auth.decideRecovery(pending[0]!.id, true, "user:x"), s.auth.decideRecovery(pending[0]!.id, true, "user:y")]);
+        expect(decisions.filter((d) => d.ok)).toHaveLength(1);
+        expect((await s.auth.getProfile(a.profile.id))!.phoneE164).toBe(newPhone.e164);
+        expect((await s.auth.authenticate(a.token)).ok).toBe(false);
+        expect(await s.auth.listRecoveries("pending")).toHaveLength(0);
+      });
+
+      it("exportação traz os dados do titular; exclusão apaga tudo e libera o número", async () => {
+        const a = await signUp(s, "Ana Souza");
+        const u = a.profile.id;
+        await s.games.save(u, "free", megaGame("jogo-ana-01"));
+        await s.quota.reserve(u, "free", "chave-ana1");
+        const c = await s.chat.open({ id: u, name: "Ana Souza" }, "demo-ms-1", "Olá", null);
+        await s.push.setPrefs(u, { enabled: true, modalities: ["mega-sena"] });
+        await s.analytics.track("cadastro_verificado", `u:${u}`, undefined, { once: true });
+        const data = await exportData(a.profile, s);
+        expect(data.perfil).toMatchObject({ nome: "Ana Souza", whatsapp: a.phone.e164 });
+        expect(data.jogos).toHaveLength(1);
+        expect(data.atendimento[0]!.mensagens[0]).toMatchObject({ autor: "sistema", texto: "Olá" });
+        expect(data.leituras.usadasNoMes).toBe(1);
+
+        expect(await deleteAccount(a.profile, "excluir", s)).toMatchObject({ ok: false, code: "confirmation_required" });
+        await s.staff.grant(u, "attendant", "teste");
+        expect(await deleteAccount(a.profile, "EXCLUIR", s)).toMatchObject({ ok: false, code: "staff_member" });
+        await s.staff.revoke(u);
+        if (s.sql) await s.sql.query("delete from staff_members where auth_id = $1", [u]);
+
+        expect(await deleteAccount(a.profile, "EXCLUIR", s)).toEqual({ ok: true });
+        expect(await s.auth.getProfile(u)).toBeNull();
+        expect((await s.auth.authenticate(a.token)).ok).toBe(false);
+        expect(await s.games.list(u)).toHaveLength(0);
+        expect(await s.quota.used(u)).toBe(0);
+        expect(await s.chat.listForUser(u)).toHaveLength(0);
+        expect(await s.chat.repo.getConversation(c.id)).toBeNull();
+        expect((await s.push.getPrefs(u)).enabled).toBe(false);
+        const from = s.clock.now - 1000, to = s.clock.now + 1000;
+        expect((await s.analytics.counts(from, to)).cadastro_verificado).toBe(1); // total preservado, sem vínculo
+        if (s.sql) expect(await s.sql.query("select 1 from analytics_events where actor = $1", [`u:${u}`])).toHaveLength(0);
+        // o número fica livre para um cadastro novo
+        s.clock.tick(AUTH_POLICY.otp.resendCooldownMs);
+        await s.auth.start(a.phone.input, "5.5.5.5");
+        expect(await s.auth.verify(a.phone.input, s.delivery.outbox.get(a.phone.e164)!)).toMatchObject({ ok: true, kind: "signup" });
+      });
+
+      it("assinatura vigente bloqueia a exclusão", async () => {
+        const a = await signUp(s, "Ana Souza");
+        const ck = await s.subs.startCheckout(a.profile.id, "monthly");
+        const ev = { id: "evt_del_1", type: "payment.approved", occurredAt: new Date(s.clock.now).toISOString(), data: { checkoutRef: ck.ref, subscriptionRef: `sub_${ck.ref}`, product: ck.product, amount: 19.9, currency: "BRL" } };
+        const raw = JSON.stringify(ev);
+        expect((await s.subs.process(raw, signBody("seg", raw), "seg")).ok).toBe(true);
+        expect(await deleteAccount(a.profile, "EXCLUIR", s)).toMatchObject({ ok: false, code: "active_subscription" });
+        expect(await s.auth.getProfile(a.profile.id)).not.toBeNull();
+      });
+    });
 
     /* ------------------------------------------------------------- auth --- */
     describe("autenticação", () => {
