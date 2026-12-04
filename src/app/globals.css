@@ -258,6 +258,12 @@ img, svg { max-width: 100%; }
 .btn--accent { background: var(--c-accent); color: var(--c-accent-ink); }
 .btn--outline { background: transparent; border-color: var(--c-primary); color: var(--c-primary); }
 .btn--ghost { background: transparent; color: var(--c-primary); }
+.btn--danger { background: var(--c-danger-bg); border-color: var(--c-danger); color: var(--c-danger); }
+.mono { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; font-weight: 600; }
+.num-inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
+.num-inputs .input[aria-invalid="true"] { border-color: var(--c-danger); background: var(--c-danger-bg); }
+.heat { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+.heat span { display: grid; place-items: center; aspect-ratio: 1; border-radius: 6px; font-weight: 700; font-size: 0.8rem; }
 .btn[disabled], .btn[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
 .btn--block { width: 100%; }
 

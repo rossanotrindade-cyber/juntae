@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const p = r.profile;
   const res = json({
     authenticated: true,
-    user: { name: p.name, phone: maskPhone(p.phoneE164), plan: "free", marketing: p.marketingConsent.granted, termsVersion: p.termsVersion },
+    user: { name: p.name, phone: maskPhone(p.phoneE164), plan: p.plan, marketing: p.marketingConsent.granted, termsVersion: p.termsVersion },
   });
   if (r.rotatedToken) setSessionCookie(res, r.rotatedToken);
   return res;

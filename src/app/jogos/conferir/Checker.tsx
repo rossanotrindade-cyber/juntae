@@ -1,12 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { BET_RULES } from "@/domain/bet-rules";
 import { validateEntry, type GameEntry } from "@/domain/checking";
 import { MODALITY_IDS, MONTHS_PT, type ModalityId } from "@/domain/modalities";
 import { formatBRL } from "@/domain/format";
 import { postJson } from "@/lib/api";
+import { newGameId, saveGame } from "@/lib/games-client";
 
 export interface ContestOption { number: number; label: string }
 
@@ -17,12 +19,14 @@ type ApiResponse = { statusLabel?: string; checks?: ApiCheck[]; errors?: string[
 const parseNumbers = (s: string) => s.split(/[\s,;.-]+/).filter(Boolean).map(Number);
 const OUTCOMES = [{ v: "1", l: "Coluna 1" }, { v: "X", l: "Empate" }, { v: "2", l: "Coluna 2" }] as const;
 
-export function Checker({ contests, names }: { contests: Record<string, ContestOption[]>; names: Record<string, string> }) {
-  const initial = useSearchParams().get("modalidade");
+export function Checker({ contests, names, mode = "check" }: { contests: Record<string, ContestOption[]>; names: Record<string, string>; mode?: "check" | "save" }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const initial = params.get("modalidade");
   const [modality, setModality] = useState<ModalityId>((MODALITY_IDS as readonly string[]).includes(initial ?? "") ? (initial as ModalityId) : "mega-sena");
   const rule = BET_RULES[modality].rule;
-  const [numbers, setNumbers] = useState("");
-  const [clovers, setClovers] = useState("");
+  const [numbers, setNumbers] = useState(params.get("numeros")?.replace(/,/g, " ") ?? "");
+  const [clovers, setClovers] = useState(params.get("trevos")?.replace(/,/g, " ") ?? "");
   const [team, setTeam] = useState("");
   const [month, setMonth] = useState("");
   const [columns, setColumns] = useState<string[]>(Array(7).fill(""));
@@ -33,6 +37,7 @@ export function Checker({ contests, names }: { contests: Record<string, ContestO
   const [errors, setErrors] = useState<string[]>([]);
   const [result, setResult] = useState<ApiResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const [needsLogin, setNeedsLogin] = useState(false);
 
   function changeModality(m: ModalityId) {
     setModality(m); setContest(contests[m]![0]!.number); setErrors([]); setResult(null);
@@ -58,6 +63,14 @@ export function Checker({ contests, names }: { contests: Record<string, ContestO
     setErrors(errs); setResult(null);
     if (errs.length) return;
     setBusy(true);
+    if (mode === "save") {
+      const r = await saveGame({ id: newGameId(), modality, entry, firstContest: contest, contestsCount: count }, "manual");
+      setBusy(false);
+      if (r.ok) { router.push("/jogos?salvo=1"); return; }
+      if (r.status === 401) setNeedsLogin(true);
+      setErrors(r.errors ?? [r.message]);
+      return;
+    }
     try {
       const { status, data } = await postJson<ApiResponse>("/api/conferir", { modality, entry, firstContest: contest, contestsCount: count });
       if (status !== 200) setErrors(data.errors ?? [data.message ?? "Não foi possível conferir"]);
@@ -180,7 +193,12 @@ export function Checker({ contests, names }: { contests: Record<string, ContestO
             {errors.map((e) => <li key={e}>{e}</li>)}
           </ul>
         )}
-        <button className="btn btn--primary" disabled={busy}>{busy ? "Conferindo…" : "Conferir"}</button>
+        {needsLogin && (
+          <Link className="btn btn--outline" href={`/entrar?proximo=${encodeURIComponent("/jogos/novo")}`}>Entrar ou criar conta</Link>
+        )}
+        <button className="btn btn--primary" disabled={busy}>
+          {mode === "save" ? (busy ? "Salvando…" : "Salvar jogo") : busy ? "Conferindo…" : "Conferir"}
+        </button>
       </form>
 
       {result?.checks && (

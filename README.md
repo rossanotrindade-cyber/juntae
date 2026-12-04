@@ -10,7 +10,7 @@
 |---|---|---|
 | **A** | Repositório, README, design tokens, fixtures fictícias, navegação PWA | ✅ Entregue — ver [docs/fase-a.md](docs/fase-a.md) |
 | **B** | Auth/ciclo de vida, dados públicos, regras e conferência por modalidade | ✅ Entregue — ver [docs/fase-b.md](docs/fase-b.md) |
-| C | Jogos local/Plus, OCR mock e cota, estatísticas e geradores, exportação/backup | ⏳ |
+| **C** | Jogos local/Plus, OCR mock e cota, estatísticas e geradores, exportação/backup | ✅ Entregue — ver [docs/fase-c.md](docs/fase-c.md) |
 | D | Administração, chat mock, métricas, web push, assinatura mock e reconciliação | ⏳ |
 | E | Integrações reais após gates, homologação e checklist de lançamento | 🔒 depende de autorizações |
 
@@ -78,6 +78,8 @@ scripts/               geração dos ícones a partir do SVG autoral
 - [docs/fase-a.md](docs/fase-a.md) — entrega da Fase A: arquivos, comandos, evidências, pendências, riscos e próximo passo
 - [docs/arquitetura.md](docs/arquitetura.md) — decisões de arquitetura e mapa de rotas
 - [docs/fase-b.md](docs/fase-b.md) — entrega da Fase B
+- [docs/fase-c.md](docs/fase-c.md) — entrega da Fase C
+- [docs/estatisticas.md](docs/estatisticas.md) — definições das estatísticas e do gerador
 - [docs/auth.md](docs/auth.md) — cadastro, sessão e recuperação de acesso
 - [docs/regras-modalidades.md](docs/regras-modalidades.md) — regras de conferência e status de verificação
 - [docs/pendencias.md](docs/pendencias.md) — gates externos e itens a confirmar

@@ -1,20 +1,21 @@
 import type { Metadata } from "next";
 import { PLAN_LIMITS } from "@/domain/plans";
 import { PageHeader } from "@/components/PageHeader";
-import { StateView } from "@/components/StateView";
+import { DemoBanner } from "@/components/DemoBadge";
+import { Scanner } from "./Scanner";
+import { contestOptions, modalityNames } from "../contest-options";
 
 export const metadata: Metadata = { title: "Ler comprovante" };
 
 export default function ScannerPage() {
   return (
-    <div className="page">
+    <div className="page" style={{ maxWidth: 760 }}>
       <PageHeader title="Ler comprovante" subtitle="Use a câmera ou escolha uma imagem da galeria, inclusive as salvas do WhatsApp." />
-      <div className="card stack">
-        <StateView kind="empty" title="Leitura ainda indisponível" text="O scanner usa leitura simulada na Fase C e leitura real só depois dos testes com comprovantes autorizados." />
-        <p className="small muted" style={{ margin: 0 }}>
-          Limites mensais: Free {PLAN_LIMITS.free.scansPerMonth} leituras · Plus {PLAN_LIMITS.plus.scansPerMonth} leituras (mensal e anual). Você sempre revisa números, modalidade e concursos antes de salvar. Números ilegíveis nunca são completados automaticamente.
-        </p>
-      </div>
+      <DemoBanner>Leitura SIMULADA nesta fase: os números vêm de um leitor de teste, não da sua imagem. Sempre revise antes de salvar.</DemoBanner>
+      <Scanner contests={contestOptions(true)} names={modalityNames()} />
+      <p className="small muted" style={{ margin: 0 }}>
+        Limites mensais: Free {PLAN_LIMITS.free.scansPerMonth} leituras · Plus {PLAN_LIMITS.plus.scansPerMonth} leituras (mensal e anual), sem acúmulo. Números ilegíveis nunca são completados automaticamente.
+      </p>
     </div>
   );
 }
