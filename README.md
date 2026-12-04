@@ -1,3 +1,77 @@
 # Juntaê
 
-PWA de resultados, comprovantes e jogos de loterias. Implementação em andamento por fases.
+> **Tudo em um só lugar.** PWA brasileiro, mobile-first, para organizar resultados, comprovantes e jogos de loterias, com análises históricas descritivas e atendimento humano para o Bolão do Dia. Uso exclusivo para maiores de 18 anos.
+
+⚠️ **Ambiente de desenvolvimento.** Todos os concursos, números, datas e valores exibidos são **fictícios** e rotulados como tal. O Juntaê não é a Caixa, não vende apostas nem cotas, e não promete ganhos.
+
+## Status
+
+| Fase | Escopo | Situação |
+|---|---|---|
+| **A** | Repositório, README, design tokens, fixtures fictícias, navegação PWA | ✅ Entregue — ver [docs/fase-a.md](docs/fase-a.md) |
+| B | Auth/ciclo de vida, dados públicos, regras e conferência por modalidade | ⏳ |
+| C | Jogos local/Plus, OCR mock e cota, estatísticas e geradores, exportação/backup | ⏳ |
+| D | Administração, chat mock, métricas, web push, assinatura mock e reconciliação | ⏳ |
+| E | Integrações reais após gates, homologação e checklist de lançamento | 🔒 depende de autorizações |
+
+## Stack
+
+- **Next.js 16 (App Router) + React 19 + TypeScript** (strict)
+- CSS próprio com design tokens em variáveis CSS (sem framework de UI), fontes Outfit (títulos) e Inter (interface) via `next/font`
+- PWA: `app/manifest.ts`, ícones próprios 192/512/maskable, service worker versionado em `public/sw.js`
+- Testes: **Vitest** (unitários) e **Playwright + axe-core** (e2e, acessibilidade, PWA)
+- Planejado (Fase B+): Supabase (Postgres/Auth/Realtime/Storage privado) e Vercel
+
+## Como rodar
+
+Requer Node.js ≥ 20.9.
+
+```bash
+npm install
+cp .env.example .env.local   # opcional na Fase A: nenhuma credencial é necessária
+npm run dev                  # http://localhost:3000
+```
+
+### Testes
+
+```bash
+npm run typecheck            # TypeScript sem emitir
+npm test                     # Vitest: regras, fixtures, formatação, planos, contraste, guardrails
+npm run build                # build de produção
+npm run test:e2e             # Playwright (sobe `next start` na porta 3100; rode após o build)
+EVIDENCE=1 npm run test:e2e -- tests/e2e/evidence.spec.ts --project=android --project=desktop-1440   # screenshots em docs/evidencias/
+```
+
+Se o Chromium do Playwright não estiver instalado na versão do projeto, rode `npx playwright install chromium` ou aponte para um binário existente com `PW_CHROMIUM_PATH=/caminho/do/chromium`.
+
+## Estrutura
+
+```
+src/
+  app/                 rotas (App Router), layout, manifest, estados globais (loading/error/not-found)
+  components/          componentes reutilizáveis (shell, navegação, resultados, estados, PWA, preferências)
+  design/tokens.ts     tokens de marca, cor, tipografia, layout + cálculo de contraste WCAG
+  domain/              regras puras: modalidades, validação de sorteio, formatação BRL/datas, planos, flags, navegação, estatística
+  fixtures/            dados FICTÍCIOS determinísticos (11 modalidades × 30 concursos, bolões de vitrine)
+  adapters/            contratos tipados de integrações (resultados, OCR, OTP, push, pagamentos) + fonte de fixtures
+  lib/                 utilitários de navegador (storage tolerante a falhas, detecção de instalação)
+  proxy.ts             deny-by-default em /admin (403 até existir auth com papéis)
+public/                ícones e service worker
+tests/unit, tests/e2e  testes
+docs/                  relatório de fase, arquitetura, pendências e riscos
+scripts/               geração dos ícones a partir do SVG autoral
+```
+
+## Princípios (do superprompt)
+
+- Sem carteira, apostas diretas, pagamento de cotas, controle de gastos, lucro ou saldo. Apenas histórico de premiações.
+- Estatísticas são descritivas: frequência e atraso **não** preveem resultados.
+- Limites de plano serão aplicados **no servidor**; a interface não é a única barreira.
+- Nenhuma credencial inventada; integrações dependentes de autorização ficam desligadas por feature flag e em mock.
+- Interface autoral: não reproduz marcas, telas ou ativos de concorrentes nem da Caixa.
+
+## Documentação
+
+- [docs/fase-a.md](docs/fase-a.md) — entrega da Fase A: arquivos, comandos, evidências, pendências, riscos e próximo passo
+- [docs/arquitetura.md](docs/arquitetura.md) — decisões de arquitetura e mapa de rotas
+- [docs/pendencias.md](docs/pendencias.md) — gates externos e itens a confirmar
