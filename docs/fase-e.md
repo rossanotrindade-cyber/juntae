@@ -33,7 +33,7 @@ POSTGRES_URL=postgres://postgres@localhost:54329/juntae_e2e npm run test:e2e    
 - Definir `BOOTSTRAP_ADMIN_PHONES` na Vercel (proprietário) para ter o primeiro admin.
 - `AUTH_SECRET` e `BILLING_WEBHOOK_SECRET` próprios antes de produção.
 - Anexos do atendimento em `bytea`: migrar para Storage privado com URL assinada quando houver volume.
-- Pré-visualizações de branch usam o mesmo banco dev: uma migration nova é aplicada ao abrir o PR.
+- As variáveis do banco existem só no ambiente Production da Vercel: pré-visualizações de branch rodam em memória (não tocam o banco); migrations são aplicadas no deploy de `main`.
 - Atendimento ainda por polling (3 s).
 
 ### Riscos
