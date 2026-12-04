@@ -5,10 +5,10 @@ import { json } from "@/server/http";
 import { chatActor, requireUser } from "@/server/session";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string; aid: string }> }) {
-  const u = requireUser(req);
+  const u = await requireUser(req);
   if (!u.ok) return u.response;
   const { id, aid } = await params;
-  const att = chatService().attachment(id, aid, chatActor(u.profile));
+  const att = await chatService().attachment(id, aid, await chatActor(u.profile));
   if (!att) return u.finish(json({ error: "not_found" }, 404));
   return u.finish(new NextResponse(att.bytes as BodyInit, {
     headers: { "content-type": att.mime, "cache-control": "private, no-store", "content-disposition": "inline", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" },

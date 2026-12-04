@@ -8,9 +8,9 @@ import { requireUser } from "@/server/session";
 
 /** Status da assinatura conforme o servidor (o retorno do checkout nunca ativa nada). */
 export async function GET(req: NextRequest) {
-  const u = requireUser(req);
+  const u = await requireUser(req);
   if (!u.ok) return u.response;
-  const s = subscriptions().forUser(u.profile.id);
+  const s = await subscriptions().forUser(u.profile.id);
   return u.finish(json({
     plan: u.profile.plan,
     checkoutMode: isEnabled("realCheckout") ? "real" : appEnv() === "production" ? "indisponivel" : "simulado",

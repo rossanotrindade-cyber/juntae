@@ -12,9 +12,9 @@ export const dynamic = "force-dynamic";
 
 /** Atendimento do Bolão do Dia. Só para cadastro verificado; nenhuma cota é vendida pelo app. */
 export default async function ChatPage({ params }: { params: Promise<{ id: string }> }) {
-  const pool = poolStore().get((await params).id);
+  const pool = await poolStore().get((await params).id);
   if (!pool) notFound();
-  const mode = chatMode();
+  const mode = await chatMode();
   return (
     <div className="page" style={{ maxWidth: 760 }}>
       <PageHeader title="Atendimento" subtitle={pool.title} />

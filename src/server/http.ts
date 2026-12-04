@@ -18,7 +18,15 @@ export function sameOrigin(req: NextRequest): boolean {
   }
 }
 
+/** Desenvolvimento/testes: falha alto se uma Promise esquecida (sem await) for parar na resposta. */
+function assertNoPromise(v: unknown, depth = 0): void {
+  if (!v || typeof v !== "object" || depth > 6) return;
+  if (typeof (v as { then?: unknown }).then === "function") throw new Error("Promise sem await na resposta JSON");
+  for (const x of Array.isArray(v) ? v : Object.values(v as object)) assertNoPromise(x, depth + 1);
+}
+
 export function json(body: unknown, status = 200) {
+  if (process.env.NEXT_PUBLIC_APP_ENV !== "production") assertNoPromise(body);
   return NextResponse.json(body, { status, headers: { "cache-control": "no-store" } });
 }
 

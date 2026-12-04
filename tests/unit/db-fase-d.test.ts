@@ -26,7 +26,7 @@ beforeAll(async () => {
   const dir = path.resolve("supabase/migrations");
   for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(path.join(dir, f), "utf8"));
   await db.exec(`
-    insert into modalities (id, name, rules, rules_version) values ('mega-sena', 'Mega-Sena', '{}', 'v');
+    insert into modalities (id, name, rules, rules_version) values ('mega-sena', 'Mega-Sena', '{}', 'v') on conflict do nothing;
     insert into profiles (id, auth_id, name, phone_e164, phone_verified_at, adult_declared_at, terms_version, privacy_version)
       values ('${P_CLIENT}', '${CLIENT}', 'Cliente', '+5511987654321', now(), now(), 't', 'p'),
              ('${P_OTHER}', '${OTHER}', 'Outro', '+5521999990000', now(), now(), 't', 'p');
@@ -93,7 +93,7 @@ describe("assinaturas, bolões, flags e métricas", () => {
     expect(await as("authenticated", CLIENT, () => q("select * from webhook_events"))).toEqual([]);
   });
   it("visitante vê só bolões publicados; atendente não edita bolão", async () => {
-    expect((await as("anon", null, () => q("select id from pools"))).map((r) => r.id)).toEqual(["demo"]);
+    expect((await as("anon", null, () => q("select id from pools where id not like 'demo-%'"))).map((r) => r.id)).toEqual(["demo"]);
     await as("authenticated", AGENT1, () => q(`update pools set title = 'Hack' where id = 'demo'`));
     expect((await q("select title from pools where id = 'demo'"))[0]!.title).toBe("Bolão demo");
   });

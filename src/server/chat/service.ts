@@ -1,12 +1,15 @@
 /**
- * Atendimento do Bolão do Dia (MOCK, Fase D). Fila única: conversa nasce "aguardando"; um atendente
- * assume com operação atômica (um único vencedor); transferências e encerramento ficam na trilha.
- * Só cadastro verificado abre conversa. Anexos são imagens privadas, visíveis só aos participantes.
+ * Atendimento do Bolão do Dia (MOCK de canal, Fase D/E). Fila única: conversa nasce "aguardando";
+ * um atendente assume com operação atômica (um único vencedor); transferências e encerramento ficam
+ * na trilha. Só cadastro verificado abre conversa. Anexos são imagens privadas, visíveis só aos
+ * participantes.
  *
- * Em memória, cada operação é síncrona e, portanto, atômica no processo. No Supabase, a mesma regra
- * vive na função claim_conversation (UPDATE … WHERE state = 'aguardando' RETURNING).
+ * A lógica é uma só; o armazenamento é em memória (dev) ou Postgres (chat/repo.ts). Toda mudança de
+ * estado de uma conversa roda dentro de repo.locked(id), que no banco é uma transação com
+ * SELECT … FOR UPDATE na conversa: dois atendentes nunca assumem a mesma conversa.
  */
 import { sniffImageMime } from "@/server/scanner/ocr-mock";
+import { MemoryChatRepo, type ChatRepo } from "./repo";
 
 export type ConversationState = "aguardando" | "em_atendimento" | "encerrado";
 export const STATE_LABEL: Record<ConversationState, string> = { aguardando: "Aguardando", em_atendimento: "Em atendimento", encerrado: "Encerrado" };
@@ -34,129 +37,129 @@ export function cleanText(s: unknown): string {
   return String(s ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim();
 }
 
+/** Dono vê a sua; atendente vê fila aguardando e as atribuídas a ele; supervisor vê todas. */
+export function canView(c: Conversation, a: Actor): boolean {
+  return c.userId === a.userId || a.supervisor || (a.agent && (c.state === "aguardando" || c.agentId === a.userId));
+}
+function canWrite(c: Conversation, a: Actor): boolean {
+  if (c.state === "encerrado") return false;
+  return c.userId === a.userId || (a.agent && c.agentId === a.userId);
+}
+
 export class ChatService {
-  private conversations = new Map<string, Conversation>();
-  private messages: Message[] = [];
-  private attachments = new Map<string, Attachment>();
-  readonly events: QueueEvent[] = [];
-  private seq = 0;
-  constructor(private clock: () => number = () => Date.now()) {}
-
-  private id(prefix: string) { return `${prefix}${(++this.seq).toString(36)}${Math.random().toString(36).slice(2, 8)}`; }
-
-  open(user: { id: string; name: string }, poolId: string, greeting: string, outOfHours: string | null): Conversation {
-    const existing = [...this.conversations.values()].find((c) => c.userId === user.id && c.poolId === poolId && c.state !== "encerrado");
-    if (existing) return existing;
-    const now = this.clock();
-    const c: Conversation = { id: this.id("c"), userId: user.id, userName: user.name, poolId, state: "aguardando", agentId: null, createdAt: now, claimedAt: null, firstResponseAt: null, closedAt: null, unreadForUser: 0, unreadForAgent: 0 };
-    this.conversations.set(c.id, c);
-    this.system(c, greeting);
-    if (outOfHours) this.system(c, outOfHours);
-    this.events.push({ conversationId: c.id, kind: "aberta", actorId: user.id, at: now });
-    return c;
+  readonly repo: ChatRepo;
+  constructor(private clock: () => number = () => Date.now(), repo?: ChatRepo) {
+    this.repo = repo ?? new MemoryChatRepo();
   }
 
-  private system(c: Conversation, text: string) {
-    this.messages.push({ id: this.id("m"), conversationId: c.id, author: "system", authorId: null, text, attachmentId: null, at: this.clock() });
+  async open(user: { id: string; name: string }, poolId: string, greeting: string, outOfHours: string | null): Promise<Conversation> {
+    return this.repo.locked(`open:${user.id}:${poolId}`, async (r) => {
+      const existing = await r.findOpen(user.id, poolId);
+      if (existing) return existing;
+      const now = this.clock();
+      const c = await r.insertConversation({ userId: user.id, userName: user.name, poolId, state: "aguardando", agentId: null, createdAt: now, claimedAt: null, firstResponseAt: null, closedAt: null, unreadForUser: 0, unreadForAgent: 0 });
+      await r.insertMessage({ conversationId: c.id, author: "system", authorId: null, text: greeting, attachmentId: null, at: now });
+      if (outOfHours) await r.insertMessage({ conversationId: c.id, author: "system", authorId: null, text: outOfHours, attachmentId: null, at: now });
+      await r.insertEvent({ conversationId: c.id, kind: "aberta", actorId: user.id, at: now });
+      return c;
+    });
   }
 
-  get(id: string) { return this.conversations.get(id); }
+  get(id: string) { return this.repo.getConversation(id); }
+  canView(c: Conversation, a: Actor) { return canView(c, a); }
 
-  /** Dono vê a sua; atendente vê fila aguardando e as atribuídas a ele; supervisor vê todas. */
-  canView(c: Conversation, a: Actor): boolean {
-    return c.userId === a.userId || a.supervisor || (a.agent && (c.state === "aguardando" || c.agentId === a.userId));
-  }
-  private canWrite(c: Conversation, a: Actor): boolean {
-    if (c.state === "encerrado") return false;
-    return c.userId === a.userId || (a.agent && c.agentId === a.userId);
-  }
+  listForUser(userId: string) { return this.repo.listForUser(userId); }
+  queue(a: Actor) { return this.repo.queue(a.supervisor ? null : a.userId); }
 
-  listForUser(userId: string) { return [...this.conversations.values()].filter((c) => c.userId === userId).sort((a, b) => b.createdAt - a.createdAt); }
-  queue(a: Actor) {
-    return [...this.conversations.values()].filter((c) => a.supervisor || c.state === "aguardando" || c.agentId === a.userId).sort((x, y) => x.createdAt - y.createdAt);
-  }
-  messagesOf(c: Conversation, a: Actor) {
-    if (c.userId === a.userId) c.unreadForUser = 0; else if (c.agentId === a.userId) c.unreadForAgent = 0;
-    return this.messages.filter((m) => m.conversationId === c.id);
+  /** Mensagens da conversa; zera o contador de não lidas de quem está lendo. */
+  async messagesOf(c: Conversation, a: Actor) {
+    if (c.userId === a.userId && c.unreadForUser) await this.repo.resetUnread(c.id, "user");
+    else if (c.agentId === a.userId && c.unreadForAgent) await this.repo.resetUnread(c.id, "agent");
+    return this.repo.messagesOf(c.id);
   }
 
-  claim(id: string, a: Actor): { ok: true; conversation: Conversation } | Fail {
-    const c = this.conversations.get(id);
-    if (!c) return fail("not_found", "Conversa não encontrada", 404);
+  async claim(id: string, a: Actor): Promise<{ ok: true; conversation: Conversation } | Fail> {
     if (!a.agent) return fail("forbidden", "Sem permissão", 403);
-    if (c.state !== "aguardando") return fail("already_claimed", "Outro atendente já assumiu esta conversa", 409);
-    c.state = "em_atendimento"; c.agentId = a.userId; c.claimedAt = this.clock();
-    this.events.push({ conversationId: c.id, kind: "assumida", actorId: a.userId, at: c.claimedAt });
-    this.system(c, "Um atendente assumiu a conversa.");
-    return { ok: true, conversation: c };
+    return this.repo.locked(id, async (r) => {
+      const c = await r.getConversation(id, true);
+      if (!c) return fail("not_found", "Conversa não encontrada", 404);
+      if (c.state !== "aguardando") return fail("already_claimed", "Outro atendente já assumiu esta conversa", 409);
+      const now = this.clock();
+      c.state = "em_atendimento"; c.agentId = a.userId; c.claimedAt = now;
+      await r.saveConversation(c);
+      await r.insertEvent({ conversationId: c.id, kind: "assumida", actorId: a.userId, at: now });
+      await r.insertMessage({ conversationId: c.id, author: "system", authorId: null, text: "Um atendente assumiu a conversa.", attachmentId: null, at: now });
+      return { ok: true as const, conversation: c };
+    });
   }
 
-  post(id: string, a: Actor, text: unknown, attachmentId: string | null = null): { ok: true; message: Message } | Fail {
-    const c = this.conversations.get(id);
-    if (!c || !this.canView(c, a)) return fail("not_found", "Conversa não encontrada", 404);
-    if (!this.canWrite(c, a)) return fail(c.state === "encerrado" ? "closed" : "forbidden", c.state === "encerrado" ? "Conversa encerrada" : "Assuma a conversa para responder", c.state === "encerrado" ? 409 : 403);
+  async post(id: string, a: Actor, text: unknown, attachmentId: string | null = null): Promise<{ ok: true; message: Message } | Fail> {
     const t = cleanText(text);
-    if (!t && !attachmentId) return fail("empty", "Escreva uma mensagem");
-    if (t.length > MAX_MESSAGE) return fail("too_long", `Mensagens de até ${MAX_MESSAGE} caracteres`);
-    const isUser = c.userId === a.userId;
-    const m: Message = { id: this.id("m"), conversationId: c.id, author: isUser ? "user" : "agent", authorId: a.userId, text: t, attachmentId, at: this.clock() };
-    this.messages.push(m);
-    if (isUser) c.unreadForAgent++; else { c.unreadForUser++; c.firstResponseAt ??= m.at; }
-    return { ok: true, message: m };
+    return this.repo.locked(id, async (r) => {
+      const c = await r.getConversation(id, true);
+      if (!c || !canView(c, a)) return fail("not_found", "Conversa não encontrada", 404);
+      if (!canWrite(c, a)) return fail(c.state === "encerrado" ? "closed" : "forbidden", c.state === "encerrado" ? "Conversa encerrada" : "Assuma a conversa para responder", c.state === "encerrado" ? 409 : 403);
+      if (!t && !attachmentId) return fail("empty", "Escreva uma mensagem");
+      if (t.length > MAX_MESSAGE) return fail("too_long", `Mensagens de até ${MAX_MESSAGE} caracteres`);
+      const isUser = c.userId === a.userId;
+      const m = await r.insertMessage({ conversationId: c.id, author: isUser ? "user" : "agent", authorId: a.userId, text: t, attachmentId, at: this.clock() });
+      if (isUser) c.unreadForAgent++; else { c.unreadForUser++; c.firstResponseAt ??= m.at; }
+      await r.saveConversation(c);
+      return { ok: true as const, message: m };
+    });
   }
 
-  attach(id: string, a: Actor, bytes: Uint8Array): { ok: true; message: Message } | Fail {
-    const c = this.conversations.get(id);
-    if (!c || !this.canView(c, a)) return fail("not_found", "Conversa não encontrada", 404);
-    if (!this.canWrite(c, a)) return fail("forbidden", "Sem permissão para anexar", 403);
+  async attach(id: string, a: Actor, bytes: Uint8Array): Promise<{ ok: true; message: Message } | Fail> {
+    const c = await this.repo.getConversation(id);
+    if (!c || !canView(c, a)) return fail("not_found", "Conversa não encontrada", 404);
+    if (!canWrite(c, a)) return fail("forbidden", "Sem permissão para anexar", 403);
     if (bytes.length > MAX_ATTACHMENT_BYTES) return fail("too_large", "Imagem acima de 5 MB", 413);
     const mime = sniffImageMime(bytes);
     if (!mime) return fail("unsupported_type", "Envie uma imagem JPG, PNG ou WebP", 415);
-    const att: Attachment = { id: this.id("a"), conversationId: c.id, mime, bytes, size: bytes.length, uploadedBy: a.userId, at: this.clock() };
-    this.attachments.set(att.id, att);
+    const att = await this.repo.insertAttachment({ conversationId: c.id, mime, bytes, size: bytes.length, uploadedBy: a.userId, at: this.clock() });
     return this.post(id, a, "", att.id);
   }
 
-  attachment(convId: string, attId: string, a: Actor): Attachment | null {
-    const c = this.conversations.get(convId);
-    const att = this.attachments.get(attId);
-    if (!c || !att || att.conversationId !== c.id || !this.canView(c, a)) return null;
+  async attachment(convId: string, attId: string, a: Actor): Promise<Attachment | null> {
+    const c = await this.repo.getConversation(convId);
+    if (!c || !canView(c, a)) return null;
+    const att = await this.repo.getAttachment(attId);
+    if (!att || att.conversationId !== c.id) return null;
     return att;
   }
 
-  transfer(id: string, a: Actor, toAgentId: string, targetIsAgent: boolean): { ok: true } | Fail {
-    const c = this.conversations.get(id);
-    if (!c) return fail("not_found", "Conversa não encontrada", 404);
-    if (!(a.supervisor || (a.agent && c.agentId === a.userId))) return fail("forbidden", "Só o atendente responsável ou um supervisor transfere", 403);
-    if (c.state !== "em_atendimento") return fail("invalid_state", "Só conversas em atendimento podem ser transferidas", 409);
-    if (!targetIsAgent || toAgentId === c.agentId) return fail("invalid_target", "Escolha outro atendente ativo");
-    this.events.push({ conversationId: c.id, kind: "transferida", actorId: a.userId, toAgentId, at: this.clock() });
-    c.agentId = toAgentId;
-    this.system(c, "A conversa foi transferida para outro atendente.");
-    return { ok: true };
+  async transfer(id: string, a: Actor, toAgentId: string, targetIsAgent: boolean): Promise<{ ok: true } | Fail> {
+    return this.repo.locked(id, async (r) => {
+      const c = await r.getConversation(id, true);
+      if (!c) return fail("not_found", "Conversa não encontrada", 404);
+      if (!(a.supervisor || (a.agent && c.agentId === a.userId))) return fail("forbidden", "Só o atendente responsável ou um supervisor transfere", 403);
+      if (c.state !== "em_atendimento") return fail("invalid_state", "Só conversas em atendimento podem ser transferidas", 409);
+      if (!targetIsAgent || toAgentId === c.agentId) return fail("invalid_target", "Escolha outro atendente ativo");
+      const now = this.clock();
+      await r.insertEvent({ conversationId: c.id, kind: "transferida", actorId: a.userId, toAgentId, at: now });
+      c.agentId = toAgentId;
+      await r.saveConversation(c);
+      await r.insertMessage({ conversationId: c.id, author: "system", authorId: null, text: "A conversa foi transferida para outro atendente.", attachmentId: null, at: now });
+      return { ok: true as const };
+    });
   }
 
-  close(id: string, a: Actor): { ok: true } | Fail {
-    const c = this.conversations.get(id);
-    if (!c || !this.canView(c, a)) return fail("not_found", "Conversa não encontrada", 404);
-    if (!(c.userId === a.userId || a.supervisor || (a.agent && c.agentId === a.userId))) return fail("forbidden", "Sem permissão", 403);
-    if (c.state === "encerrado") return { ok: true };
-    c.state = "encerrado"; c.closedAt = this.clock();
-    this.events.push({ conversationId: c.id, kind: "encerrada", actorId: a.userId, at: c.closedAt });
-    this.system(c, "Conversa encerrada.");
-    return { ok: true };
+  async close(id: string, a: Actor): Promise<{ ok: true } | Fail> {
+    return this.repo.locked(id, async (r) => {
+      const c = await r.getConversation(id, true);
+      if (!c || !canView(c, a)) return fail("not_found", "Conversa não encontrada", 404);
+      if (!(c.userId === a.userId || a.supervisor || (a.agent && c.agentId === a.userId))) return fail("forbidden", "Sem permissão", 403);
+      if (c.state === "encerrado") return { ok: true as const };
+      const now = this.clock();
+      c.state = "encerrado"; c.closedAt = now;
+      await r.saveConversation(c);
+      await r.insertEvent({ conversationId: c.id, kind: "encerrada", actorId: a.userId, at: now });
+      await r.insertMessage({ conversationId: c.id, author: "system", authorId: null, text: "Conversa encerrada.", attachmentId: null, at: now });
+      return { ok: true as const };
+    });
   }
 
   /** Métricas da central: tamanho da fila, em atendimento e tempo médio até a primeira resposta. */
-  stats() {
-    const all = [...this.conversations.values()];
-    const answered = all.filter((c) => c.firstResponseAt !== null);
-    return {
-      waiting: all.filter((c) => c.state === "aguardando").length,
-      active: all.filter((c) => c.state === "em_atendimento").length,
-      closed: all.filter((c) => c.state === "encerrado").length,
-      avgFirstResponseSec: answered.length ? Math.round(answered.reduce((s, c) => s + (c.firstResponseAt! - c.createdAt), 0) / answered.length / 1000) : null,
-      transfers: this.events.filter((e) => e.kind === "transferida").length,
-    };
-  }
+  stats() { return this.repo.stats(); }
+  events() { return this.repo.events(); }
 }

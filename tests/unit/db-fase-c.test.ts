@@ -23,7 +23,7 @@ beforeAll(async () => {
   const dir = path.resolve("supabase/migrations");
   for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(path.join(dir, f), "utf8"));
   await db.exec(`
-    insert into modalities (id, name, rules, rules_version) values ('mega-sena', 'Mega-Sena', '{}', 'fase-b-1');
+    insert into modalities (id, name, rules, rules_version) values ('mega-sena', 'Mega-Sena', '{}', 'fase-b-1') on conflict do nothing;
     insert into profiles (id, auth_id, name, phone_e164, phone_verified_at, adult_declared_at, terms_version, privacy_version)
       values ('${P_ALICE}', '${ALICE}', 'Alice', '+5511987654321', now(), now(), 't', 'p'),
              ('${P_CAIO}', '33333333-0000-0000-0000-000000000003', 'Caio', '+5531988887777', now(), now(), 't', 'p');

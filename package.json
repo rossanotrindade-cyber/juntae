@@ -5,18 +5,20 @@
   "description": "Juntaê — PWA de resultados, comprovantes e jogos de loterias. Ambiente de desenvolvimento com dados fictícios.",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/migrate.mjs && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test --trace off",
-    "icons": "node scripts/generate-icons.mjs"
+    "icons": "node scripts/generate-icons.mjs",
+    "db:migrate": "node scripts/migrate.mjs"
   },
   "engines": {
     "node": ">=20.9"
   },
   "dependencies": {
     "next": "16.5.0",
+    "postgres": "^3.4.7",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

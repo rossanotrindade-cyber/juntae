@@ -12,7 +12,7 @@
 | **B** | Auth/ciclo de vida, dados públicos, regras e conferência por modalidade | ✅ Entregue — ver [docs/fase-b.md](docs/fase-b.md) |
 | **C** | Jogos local/Plus, OCR mock e cota, estatísticas e geradores, exportação/backup | ✅ Entregue — ver [docs/fase-c.md](docs/fase-c.md) |
 | **D** | Administração, chat mock, métricas, web push, assinatura mock e reconciliação | ✅ Entregue — ver [docs/fase-d.md](docs/fase-d.md) |
-| E | Integrações reais após gates, homologação e checklist de lançamento | 🔒 depende de autorizações |
+| **E** | Banco real (Supabase) e hospedagem (Vercel) ✅; integrações externas após gates | 🟡 Em andamento — ver [docs/fase-e.md](docs/fase-e.md) e [docs/lancamento.md](docs/lancamento.md) |
 
 ## Stack
 
@@ -20,8 +20,8 @@
 - CSS próprio com design tokens em variáveis CSS (sem framework de UI), fontes Outfit (títulos) e Inter (interface) via `next/font`
 - PWA: `app/manifest.ts`, ícones próprios 192/512/maskable, service worker versionado em `public/sw.js`
 - Testes: **Vitest** (unitários) e **Playwright + axe-core** (e2e, acessibilidade, PWA)
-- Supabase: migrations prontas e testadas em Postgres embutido (PGlite); projeto real ainda não criado
-- Planejado: Vercel
+- Supabase (Postgres): projeto `juntae-dev`; migrations aplicadas automaticamente no build; sem banco configurado, o app roda em memória
+- Vercel: deploy de `main` (preview de branches), variáveis do banco sincronizadas pela integração Supabase
 
 ## Como rodar
 
@@ -37,7 +37,8 @@ npm run dev                  # http://localhost:3000
 
 ```bash
 npm run typecheck            # TypeScript sem emitir
-npm test                     # Vitest: regras, fixtures, formatação, planos, contraste, guardrails
+npm test                     # Vitest: regras, persistência (memória + PGlite), guardrails
+TEST_POSTGRES_URL=postgres://... npm test   # inclui a suíte de persistência num Postgres real
 npm run build                # build de produção
 npm run test:e2e             # Playwright (sobe `next start` na porta 3100; rode após o build)
 EVIDENCE=1 npm run test:e2e -- tests/e2e/evidence.spec.ts --project=android --project=desktop-1440   # screenshots em docs/evidencias/
@@ -80,6 +81,8 @@ scripts/               geração dos ícones a partir do SVG autoral
 - [docs/fase-b.md](docs/fase-b.md) — entrega da Fase B
 - [docs/fase-c.md](docs/fase-c.md) — entrega da Fase C
 - [docs/fase-d.md](docs/fase-d.md) — entrega da Fase D
+- [docs/fase-e.md](docs/fase-e.md) — Fase E: banco real, hospedagem e gates
+- [docs/lancamento.md](docs/lancamento.md) — checklist de lançamento e homologação
 - [docs/operacao.md](docs/operacao.md) — equipe, atendimento, assinatura, notificações e métricas
 - [docs/estatisticas.md](docs/estatisticas.md) — definições das estatísticas e do gerador
 - [docs/auth.md](docs/auth.md) — cadastro, sessão e recuperação de acesso

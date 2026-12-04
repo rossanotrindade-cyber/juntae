@@ -36,16 +36,17 @@ function resultsStatus() {
   });
 }
 
-export function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams): Out {
+export async function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams): Promise<Out> {
   const auth = authService();
-  const users = [...auth.profiles.values()];
+  const users = await auth.listProfiles();
+  const names = new Map(users.map((u) => [u.id, u.name]));
   switch (mod) {
     case "dashboard": {
       const p = period(30);
       return ok({
-        period: p.days, activeUsers: analytics().activeUsers(p.from, p.to), users: users.length,
+        period: p.days, activeUsers: await analytics().activeUsers(p.from, p.to), users: users.length,
         subscribers: users.filter((u) => u.plan === "plus").length,
-        funnel: analytics().funnel(p.from, p.to), support: chatService().stats(),
+        funnel: await analytics().funnel(p.from, p.to), support: await chatService().stats(),
         source: { ok: resultsStatus().every((r) => r.lastRun === "ok"), lastSync: FIXTURE_FETCHED_AT, kind: "fixture-demo" },
       });
     }
@@ -54,11 +55,11 @@ export function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams): Out 
       const digits = term.replace(/\D/g, "");
       const list = users.filter((u) => !term || u.name.toLowerCase().includes(term) || (digits.length >= 4 && u.phoneE164.endsWith(digits))).slice(0, 50);
       return ok({
-        users: list.map((u) => ({
+        users: await Promise.all(list.map(async (u) => ({
           id: u.id, name: u.name, phone: maskPhone(u.phoneE164), plan: u.plan, createdAt: u.createdAt,
           consents: { terms: u.termsVersion, privacy: u.privacyVersion, marketing: u.marketingConsent.granted },
-          staffRole: staffDirectory().roleOf(u.id), sessions: auth.activeSessions(u.id),
-        })),
+          staffRole: await staffDirectory().roleOf(u.id), sessions: await auth.activeSessions(u.id),
+        }))),
         canAct: can(ctx.role, "users.act"),
       });
     }
@@ -66,36 +67,37 @@ export function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams): Out 
       const subs = subscriptions();
       return ok({
         prices: PLUS_PRICES,
-        subscriptions: [...subs.subscriptions.values()].map((s) => ({ ref: s.ref, user: auth.profiles.get(s.userId)?.name ?? "—", product: s.product, status: s.status, statusLabel: SUB_STATUS_LABEL[s.status], periodEnd: s.periodEnd, needsReview: s.needsReview })),
-        events: [...subs.events.values()].slice(-50).reverse().map((e) => ({ id: e.id, type: e.type, outcome: e.outcome, receivedAt: new Date(e.receivedAt).toISOString() })),
+        subscriptions: (await subs.list()).map((s) => ({ ref: s.ref, user: names.get(s.userId) ?? "—", product: s.product, status: s.status, statusLabel: SUB_STATUS_LABEL[s.status], periodEnd: s.periodEnd, needsReview: s.needsReview })),
+        events: (await subs.repo.listEvents(50)).map((e) => ({ id: e.id, type: e.type, outcome: e.outcome, receivedAt: new Date(e.receivedAt).toISOString() })),
       });
     }
     case "funil": {
       const days = [7, 30, 90].includes(Number(q.get("dias"))) ? Number(q.get("dias")) : 30;
       const p = period(days);
-      return ok({ period: days, funnel: analytics().funnel(p.from, p.to), counts: analytics().counts(p.from, p.to), activeUsers: analytics().activeUsers(p.from, p.to) });
+      return ok({ period: days, funnel: await analytics().funnel(p.from, p.to), counts: await analytics().counts(p.from, p.to), activeUsers: (await analytics().activeUsers(p.from, p.to)) });
     }
-    case "bolao": return ok({ pools: poolStore().list(true), modalities: MODALITY_LIST.map((m) => ({ id: m.id, name: m.name })) });
+    case "bolao": return ok({ pools: await poolStore().list(true), modalities: MODALITY_LIST.map((m) => ({ id: m.id, name: m.name })) });
     case "atendimento": {
       const actor = { userId: ctx.userId, agent: true, supervisor: can(ctx.role, "support.supervise") };
+      const poolTitles = new Map((await poolStore().list(true)).map((p) => [p.id, p.title]));
       return ok({
-        stats: chatService().stats(),
-        queue: chatService().queue(actor).map((c) => ({ id: c.id, userName: c.userName, pool: poolStore().get(c.poolId, true)?.title ?? c.poolId, state: c.state, stateLabel: STATE_LABEL[c.state], mine: c.agentId === ctx.userId, assigned: !!c.agentId, createdAt: new Date(c.createdAt).toISOString(), unread: c.unreadForAgent })),
-        agents: staffDirectory().withPermission("support.queue").map((m) => ({ id: m.userId, name: auth.profiles.get(m.userId)?.name ?? "—", role: ROLE_LABEL[m.role] })),
+        stats: await chatService().stats(),
+        queue: (await chatService().queue(actor)).map((c) => ({ id: c.id, userName: c.userName, pool: poolTitles.get(c.poolId) ?? c.poolId, state: c.state, stateLabel: STATE_LABEL[c.state], mine: c.agentId === ctx.userId, assigned: !!c.agentId, createdAt: new Date(c.createdAt).toISOString(), unread: c.unreadForAgent })),
+        agents: (await staffDirectory().withPermission("support.queue")).map((m) => ({ id: m.userId, name: names.get(m.userId) ?? "—", role: ROLE_LABEL[m.role] })),
         supervisor: actor.supervisor,
       });
     }
-    case "resultados": return ok({ modalities: resultsStatus(), canReprocess: can(ctx.role, "results.reprocess"), runs: auditLog().list({ entity: "results" }, 20) });
-    case "custos": return ok({ lines: costReport({ ocr: scanQuota().completedInPeriod(), otp: auth.otpSent, push: 0 }), note: "Valores unitários e orçamentos fictícios até os contratos reais." });
+    case "resultados": return ok({ modalities: resultsStatus(), canReprocess: can(ctx.role, "results.reprocess"), runs: (await auditLog().list({ entity: "results" }, 20)) });
+    case "custos": return ok({ lines: costReport({ ocr: await scanQuota().completedInPeriod(), otp: await auth.otpSentCount(), push: 0 }), note: "Valores unitários e orçamentos fictícios até os contratos reais." });
     case "configuracoes": {
       const s = settingsStore();
-      return ok({ flags: s.flags(), settings: s.settings, limits: PLAN_LIMITS, audit: auditLog().list({ entity: "settings" }, 20) });
+      return ok({ flags: s.flags(), settings: await s.get(), limits: PLAN_LIMITS, audit: (await auditLog().list({ entity: "settings" }, 20)) });
     }
     case "permissoes":
       return ok({
-        staff: staffDirectory().list().map((m) => ({ ...m, name: auth.profiles.get(m.userId)?.name ?? "—", roleLabel: ROLE_LABEL[m.role] })),
+        staff: (await staffDirectory().list()).map((m) => ({ ...m, name: names.get(m.userId) ?? "—", roleLabel: ROLE_LABEL[m.role] })),
         roles: Object.entries(ROLE_LABEL).map(([id, label]) => ({ id, label })),
-        audit: auditLog().list(undefined, 30),
+        audit: await auditLog().list(undefined, 30),
       });
   }
   return err(404, "not_found");
@@ -103,39 +105,39 @@ export function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams): Out 
 
 const need = (ctx: AdminCtx, p: Permission): Out | null => (can(ctx.role, p) ? null : err(403, "forbidden", "Sem permissão para esta ação"));
 
-export function moduleAction(mod: string, ctx: AdminCtx, body: Record<string, unknown>): Out {
+export async function moduleAction(mod: string, ctx: AdminCtx, body: Record<string, unknown>): Promise<Out> {
   const audit = (action: string, entity: string, entityId: string, details?: Record<string, unknown>) => auditLog().record({ actor: `user:${ctx.userId}`, action, entity, entityId, details });
   const action = String(body.action ?? "");
   switch (`${mod}:${action}`) {
     case "usuarios:revogar_sessoes": {
       const denied = need(ctx, "users.act"); if (denied) return denied;
       const id = String(body.userId ?? "");
-      if (!authService().profiles.has(id)) return err(404, "not_found");
-      authService().revokeAllSessions(id);
-      audit("user.sessions_revoked", "profile", id);
+      if (!(await authService().getProfile(id))) return err(404, "not_found");
+      await authService().revokeAllSessions(id);
+      await audit("user.sessions_revoked", "profile", id);
       return ok({ status: "revoked" });
     }
     case "assinaturas:reconciliar": {
       const denied = need(ctx, "subs.reconcile"); if (denied) return denied;
-      const r = subscriptions().reconcile();
-      audit("subscriptions.reconciled", "subscription", "*", { checked: r.checked });
+      const r = await subscriptions().reconcile();
+      await audit("subscriptions.reconciled", "subscription", "*", { checked: r.checked });
       return ok(r);
     }
     case "bolao:criar":
     case "bolao:editar": {
       const denied = need(ctx, "pools.manage"); if (denied) return denied;
       const input = body.pool as PoolInput;
-      const r = action === "criar" ? poolStore().create(input) : poolStore().update(String(body.id ?? ""), input);
+      const r = action === "criar" ? (await poolStore().create(input)) : await poolStore().update(String(body.id ?? ""), input);
       if (!r.ok) return { status: 422, body: { error: "invalid_pool", errors: r.errors } };
-      audit(`pool.${action === "criar" ? "created" : "updated"}`, "pool", r.pool.id);
+      await audit(`pool.${action === "criar" ? "created" : "updated"}`, "pool", r.pool.id);
       return ok({ pool: r.pool });
     }
     case "bolao:publicar":
     case "bolao:despublicar": {
       const denied = need(ctx, "pools.manage"); if (denied) return denied;
       const id = String(body.id ?? "");
-      if (!poolStore().setPublished(id, action === "publicar")) return err(404, "not_found");
-      audit(`pool.${action === "publicar" ? "published" : "unpublished"}`, "pool", id);
+      if (!(await poolStore().setPublished(id, action === "publicar"))) return err(404, "not_found");
+      await audit(`pool.${action === "publicar" ? "published" : "unpublished"}`, "pool", id);
       return ok({ status: action });
     }
     case "resultados:reprocessar": {
@@ -144,47 +146,47 @@ export function moduleAction(mod: string, ctx: AdminCtx, body: Record<string, un
       if (!MODALITIES[modality]) return err(400, "invalid_request");
       const ledger = new AwardLedger();
       let checked = 0, added = 0;
-      for (const userId of new Set([...authService().profiles.keys()])) {
-        for (const g of gameStore().list(userId).map((x) => x.game).filter((x): x is Game => !!x && x.modality === modality)) {
+      for (const userId of new Set((await authService().listProfiles()).map((p) => p.id))) {
+        for (const g of (await gameStore().list(userId)).map((x) => x.game).filter((x): x is Game => !!x && x.modality === modality)) {
           for (const c of checkGame(g, (n) => CONTESTS[modality].find((k) => k.number === n))) { added += ledger.apply(c).added; checked++; }
         }
       }
-      audit("results.reprocessed", "results", modality, { checked, awards: added });
+      await audit("results.reprocessed", "results", modality, { checked, awards: added });
       return ok({ checked, awards: added });
     }
     case "resultados:notificar": {
       const denied = need(ctx, "results.reprocess"); if (denied) return denied;
-      if (!settingsStore().settings.adjustable.resultNotifications) return err(409, "disabled", "Notificações desligadas nas configurações");
+      if (!(await settingsStore().get()).adjustable.resultNotifications) return err(409, "disabled", "Notificações desligadas nas configurações");
       const modality = String(body.modality ?? "") as ModalityId;
       if (!MODALITIES[modality]) return err(400, "invalid_request");
       const list = CONTESTS[modality];
       const latest = [...list].reverse().find((c) => c.status === "published" || c.status === "awaiting-prizes");
       if (!latest) return err(409, "nothing_published");
-      const sent = notifications().notifyPublished(modality, MODALITIES[modality].name, latest.number);
-      audit("results.notified", "results", modality, { contest: latest.number, sent });
+      const sent = await notifications().notifyPublished(modality, MODALITIES[modality].name, latest.number);
+      await audit("results.notified", "results", modality, { contest: latest.number, sent });
       return ok({ contest: latest.number, sent });
     }
     case "configuracoes:salvar": {
       const denied = need(ctx, "settings.manage"); if (denied) return denied;
-      const r = settingsStore().update(body.settings as Partial<Settings>);
+      const r = await settingsStore().update(body.settings as Partial<Settings>);
       if (!r.ok) return err(422, "invalid_settings", r.error);
-      audit("settings.updated", "settings", "geral", { keys: Object.keys((body.settings as object) ?? {}) });
-      return ok({ settings: settingsStore().settings });
+      await audit("settings.updated", "settings", "geral", { keys: Object.keys((body.settings as object) ?? {}) });
+      return ok({ settings: await settingsStore().get() });
     }
     case "permissoes:conceder": {
       const denied = need(ctx, "staff.manage"); if (denied) return denied;
       const userId = String(body.userId ?? "");
-      if (!isStaffRole(body.role) || !authService().profiles.has(userId)) return err(400, "invalid_request");
-      staffDirectory().grant(userId, body.role, ctx.userId);
-      audit("staff.granted", "staff", userId, { role: body.role });
+      if (!isStaffRole(body.role) || !(await authService().getProfile(userId))) return err(400, "invalid_request");
+      await staffDirectory().grant(userId, body.role, ctx.userId);
+      await audit("staff.granted", "staff", userId, { role: body.role });
       return ok({ status: "granted" });
     }
     case "permissoes:revogar": {
       const denied = need(ctx, "staff.manage"); if (denied) return denied;
       const userId = String(body.userId ?? "");
       if (userId === ctx.userId) return err(409, "self_revoke", "Você não pode remover o próprio acesso");
-      if (!staffDirectory().revoke(userId)) return err(404, "not_found");
-      audit("staff.revoked", "staff", userId);
+      if (!(await staffDirectory().revoke(userId))) return err(404, "not_found");
+      await audit("staff.revoked", "staff", userId);
       return ok({ status: "revoked" });
     }
   }

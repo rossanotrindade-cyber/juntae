@@ -6,6 +6,6 @@ import { handleWebhook } from "@/server/billing/webhook";
 export async function POST(req: NextRequest) {
   const raw = await req.text();
   if (raw.length > 32_768) return json({ error: "too_large" }, 413);
-  const r = handleWebhook(raw, req.headers.get("x-juntae-signature"));
+  const r = await handleWebhook(raw, req.headers.get("x-juntae-signature"));
   return r.ok ? json({ received: true, outcome: r.outcome }) : json({ error: r.code }, r.status);
 }

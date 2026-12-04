@@ -10,5 +10,5 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ moda
   const modality = getModality((await params).modalidade);
   if (!modality) return json({ error: "not_found" }, 404);
   const requested = Number(req.nextUrl.searchParams.get("janela") ?? 0) || undefined;
-  return json(statsReport(modality.id, contestHistory(modality.id), optionalPlan(req), requested));
+  return json(statsReport(modality.id, contestHistory(modality.id), await optionalPlan(req), requested));
 }

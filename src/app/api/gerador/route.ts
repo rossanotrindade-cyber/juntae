@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
     return json({ mode, entries: Array.from({ length: count }, () => randomEntry(modality.id)), notice: NOTICE });
   }
   if (mode !== "filters" && mode !== "wheel") return json({ error: "invalid_request", message: "Modo inválido" }, 400);
-  if (optionalPlan(req) !== "plus") return json({ error: "plus_required", message: "Filtros e desdobramento fazem parte do Plus" }, 403);
+  if (await optionalPlan(req) !== "plus") return json({ error: "plus_required", message: "Filtros e desdobramento fazem parte do Plus" }, 403);
   if (mode === "filters") {
     const r = filteredEntries(modality.id, body?.filters ?? {}, Number(body?.count ?? 1));
     return r.ok ? json({ mode, entries: r.entries, notice: NOTICE }) : json({ error: "invalid_filters", message: r.error }, 422);
