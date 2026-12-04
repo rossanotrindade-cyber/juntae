@@ -42,7 +42,8 @@ export function AccountCard() {
     <section className="card stack" aria-labelledby="conta">
       <h2 id="conta" style={{ margin: 0 }}>Olá, {me.user.name}</h2>
       <p className="muted small" style={{ margin: 0 }}>WhatsApp verificado: {me.user.phone}</p>
-      <button type="button" className="btn btn--outline" onClick={logout}>Sair</button>
+      <Link href="/perfil/conta" className="btn btn--outline">Conta e dados pessoais</Link>
+      <button type="button" className="btn btn--ghost" onClick={logout}>Sair</button>
     </section>
   );
 }

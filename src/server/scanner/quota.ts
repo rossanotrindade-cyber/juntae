@@ -21,6 +21,8 @@ export type ReserveResult =
   | { ok: false; code: "quota_exceeded"; used: number; limit: number };
 
 export interface QuotaRepo {
+  /** Exclusão de conta (LGPD): apaga os dados do usuário. No banco, a cascata do perfil já remove; aqui fica explícito. */
+  forgetUser(userId: string): Promise<void>;
   used(userId: string): Promise<number>;
   reserve(userId: string, plan: PlanId, idempotencyKey: string): Promise<ReserveResult>;
   completedInPeriod(): Promise<number>;
@@ -30,6 +32,7 @@ export interface QuotaRepo {
 }
 
 export class ScanQuota implements QuotaRepo {
+  async forgetUser(userId: string) { for (const [k, r] of this.byKey) if (r.userId === userId) this.byKey.delete(k); }
   private byKey = new Map<string, Reservation>(); // `${userId}:${idempotencyKey}`
   private seq = 0;
   constructor(private clock: () => number = () => Date.now()) {}
@@ -77,6 +80,7 @@ export class ScanQuota implements QuotaRepo {
 
 /** Cota no Postgres: usa as funções atômicas reserve_scan/finish_scan (migration da Fase C). */
 export class PgScanQuota implements QuotaRepo {
+  async forgetUser(userId: string) { if (UUID_RE.test(userId)) await this.sql.query("delete from scan_reservations where profile_id = $1", [userId]); }
   constructor(private sql: Sql, private clock: () => number = () => Date.now()) {}
   private period() { return periodOf(new Date(this.clock())); }
 
@@ -108,3 +112,5 @@ export class PgScanQuota implements QuotaRepo {
   async complete(r: Reservation) { await this.sql.query("select finish_scan($1, true)", [Number(r.id)]); r.state = "completed"; }
   async cancel(r: Reservation) { await this.sql.query("select finish_scan($1, false)", [Number(r.id)]); r.state = "cancelled"; }
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

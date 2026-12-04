@@ -12,7 +12,7 @@ export const PUBLIC_ROUTES = [
   "/loterias/mais-milionaria", "/loterias/super-sete", "/loterias/dia-de-sorte", "/loterias/timemania",
   "/loterias/lotomania", "/loterias/lotofacil", "/loterias/quina",
   "/jogos", "/jogos/novo", "/jogos/scanner", "/jogos/premios", "/analises", "/bolao", "/bolao/demo-ms-1",
-  "/chat/demo-ms-1", "/perfil", "/entrar", "/termos", "/jogos/conferir", "/planos", "/assinatura/status", "/privacidade", "/offline",
+  "/chat/demo-ms-1", "/perfil", "/perfil/conta", "/entrar", "/entrar/recuperar", "/termos", "/jogos/conferir", "/planos", "/assinatura/status", "/privacidade", "/offline",
 ];
 
 const rnd8 = () => Math.floor(Math.random() * 1e8).toString().padStart(8, "0");

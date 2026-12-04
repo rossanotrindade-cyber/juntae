@@ -37,6 +37,8 @@ export const FUNNEL: { step: EventName; label: string }[] = [
 export type FunnelRow = { step: EventName; label: string; count: number; denominator: number | null; rate: number | null };
 
 export interface AnalyticsRepo {
+  /** Exclusão de conta: desvincula os eventos do usuário (troca o id pseudônimo por um aleatório), preservando totais. */
+  forgetActor(actor: string): Promise<void>;
   track(name: EventName, actor: string, props?: unknown, opts?: { once?: boolean }): Promise<boolean>;
   funnel(from: number, to: number): Promise<FunnelRow[]>;
   counts(from: number, to: number): Promise<Record<string, number>>;
@@ -54,6 +56,11 @@ function funnelFrom(distinctByStep: Map<string, number>): FunnelRow[] {
 }
 
 export class AnalyticsStore implements AnalyticsRepo {
+  async forgetActor(actor: string) {
+    const anon = `x:${crypto.randomUUID()}`;
+    for (const e of this.events) if (e.actor === actor) e.actor = anon;
+    for (const k of [...this.firsts]) if (k.endsWith(`:${actor}`)) { this.firsts.delete(k); this.firsts.add(k.slice(0, -actor.length) + anon); }
+  }
   private events: AnalyticsEvent[] = [];
   private firsts = new Set<string>();
   constructor(private clock: () => number = () => Date.now()) {}
@@ -90,6 +97,11 @@ export class AnalyticsStore implements AnalyticsRepo {
 }
 
 export class PgAnalyticsStore implements AnalyticsRepo {
+  async forgetActor(actor: string) {
+    const anon = `x:${crypto.randomUUID()}`;
+    await this.sql.query("update analytics_events set actor = $2 where actor = $1", [actor, anon]);
+    await this.sql.query("update analytics_firsts set actor = $2 where actor = $1", [actor, anon]);
+  }
   constructor(private sql: Sql, private clock: () => number = () => Date.now()) {}
   async track(name: EventName, actor: string, props?: unknown, opts?: { once?: boolean }) {
     if (opts?.once) {

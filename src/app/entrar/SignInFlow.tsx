@@ -60,6 +60,7 @@ export function SignInFlow({ termsVersion, privacyVersion }: { termsVersion: str
             <span id="phone-help" className="small muted">Enviaremos um código de 6 dígitos por WhatsApp.</span>
           </div>
           <button className="btn btn--primary btn--block" disabled={busy}>{busy ? "Enviando…" : "Receber código"}</button>
+          <Link href="/entrar/recuperar" className="small" style={{ textAlign: "center" }}>Perdi o acesso ao meu número</Link>
         </form>
       )}
 

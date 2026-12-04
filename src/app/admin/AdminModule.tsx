@@ -109,7 +109,24 @@ function Users({ data, act, load, setQuery }: P) {
           `Termos ${u.consents.terms} · Marketing ${u.consents.marketing ? "sim" : "não"}`, u.staffRole ?? "—", u.sessions,
           data.canAct ? <button type="button" className="btn btn--ghost" onClick={() => void act({ action: "revogar_sessoes", userId: u.id }, "Sessões encerradas.")}>Encerrar sessões</button> : "—"])} />
       <p className="small muted" style={{ margin: 0 }}>Telefones mascarados. Ações ficam registradas na auditoria.</p>
+      {data.canAct && <Recoveries data={data} act={act} />}
     </Card>
+  );
+}
+
+/** Pedidos de quem perdeu o número antigo. Aprovar só depois de confirmar a identidade (docs/conta.md). */
+function Recoveries({ data, act }: Pick<P, "data" | "act">) {
+  return (
+    <section className="stack" aria-labelledby="h-recuperacoes" style={{ gap: 8 }}>
+      <h3 id="h-recuperacoes" style={{ margin: 0 }}>Pedidos de recuperação de acesso</h3>
+      <p className="small muted" style={{ margin: 0 }}>Antes de aprovar, fale com a pessoa pelo número novo e confirme a identidade conforme o roteiro. Aprovar troca o número e encerra todas as sessões da conta.</p>
+      <Table label="Pedidos de recuperação" head={["Conta", "Número atual", "Nome informado", "Número novo (verificado)", "Pedido em", "Ações"]}
+        rows={data.recoveries.map((r: Data) => [r.accountName, r.oldPhone, r.nameGiven, r.newPhone, dt(r.createdAt),
+          <span key="a" className="row" style={{ gap: 4 }}>
+            <button type="button" className="btn btn--outline" onClick={() => void act({ action: "recuperacao_aprovar", id: r.id }, "Número trocado e sessões encerradas.")}>Aprovar</button>
+            <button type="button" className="btn btn--ghost" onClick={() => void act({ action: "recuperacao_recusar", id: r.id }, "Pedido recusado.")}>Recusar</button>
+          </span>])} />
+    </section>
   );
 }
 

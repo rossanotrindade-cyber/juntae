@@ -13,6 +13,7 @@ const toStored = (r: Row): StoredGame => {
 };
 
 export class PgGameStore implements GameRepo {
+  async forgetUser(userId: string) { if (UUID_RE.test(userId)) await this.sql.query("delete from game_records where profile_id = $1", [userId]); }
   constructor(private sql: Sql, private clock: () => number = () => Date.now()) {}
 
   async list(userId: string) {
@@ -49,3 +50,5 @@ export class PgGameStore implements GameRepo {
     return (await this.sql.query("delete from game_records where id = $1 and profile_id = $2 returning id", [id, userId])).length > 0;
   }
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
