@@ -1,5 +1,5 @@
 /* Juntaê service worker — versionado. Aumente SW_VERSION a cada mudança de estratégia de cache. */
-const SW_VERSION = "juntae-sw-v1";
+const SW_VERSION = "juntae-sw-v2";
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const PAGES_CACHE = `${SW_VERSION}-pages`;
 const OFFLINE_URL = "/offline";
@@ -9,7 +9,7 @@ const PRECACHE = [OFFLINE_URL, "/manifest.webmanifest", "/icons/icon-192.png", "
  * Nunca cachear: APIs internas, autenticação, chat privado, recibos/scanner, assinatura e admin.
  * Também ignoramos qualquer requisição com Authorization ou cookies de sessão explícitos.
  */
-const NEVER_CACHE = [/^\/api\//, /^\/auth/, /^\/chat\//, /^\/admin/, /^\/jogos\/scanner/, /^\/assinatura/, /^\/perfil/];
+const NEVER_CACHE = [/^\/api\//, /^\/auth/, /^\/chat\//, /^\/admin/, /^\/jogos\/scanner/, /^\/assinatura/, /^\/perfil/, /^\/entrar/, /^\/jogos\/conferir/];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(STATIC_CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));

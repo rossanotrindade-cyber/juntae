@@ -4,6 +4,7 @@ import { PLAN_LIMITS } from "@/domain/plans";
 import { PageHeader } from "@/components/PageHeader";
 import { Preferences } from "@/components/Preferences";
 import { Icon } from "@/components/Icon";
+import { AccountCard } from "@/components/AccountCard";
 
 export const metadata: Metadata = { title: "Perfil" };
 
@@ -14,12 +15,14 @@ const LINKS = [
   { href: "/instalar", label: "Ajuda e instalação do app" },
   { href: "/bolao", label: "Atendimento" },
   { href: "/privacidade", label: "Privacidade e dados pessoais" },
+  { href: "/termos", label: "Termos de uso" },
 ];
 
 export default function ProfilePage() {
   return (
     <div className="page">
-      <PageHeader title="Perfil" subtitle="Você está navegando sem cadastro. Ele só será pedido para salvar jogos, usar o scanner, o chat ou assinar." />
+      <PageHeader title="Perfil" />
+      <AccountCard />
 
       <section className="card stack" aria-labelledby="plano">
         <div className="card__head" style={{ marginBottom: 0 }}>

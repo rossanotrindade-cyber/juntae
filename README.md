@@ -9,7 +9,7 @@
 | Fase | Escopo | Situação |
 |---|---|---|
 | **A** | Repositório, README, design tokens, fixtures fictícias, navegação PWA | ✅ Entregue — ver [docs/fase-a.md](docs/fase-a.md) |
-| B | Auth/ciclo de vida, dados públicos, regras e conferência por modalidade | ⏳ |
+| **B** | Auth/ciclo de vida, dados públicos, regras e conferência por modalidade | ✅ Entregue — ver [docs/fase-b.md](docs/fase-b.md) |
 | C | Jogos local/Plus, OCR mock e cota, estatísticas e geradores, exportação/backup | ⏳ |
 | D | Administração, chat mock, métricas, web push, assinatura mock e reconciliação | ⏳ |
 | E | Integrações reais após gates, homologação e checklist de lançamento | 🔒 depende de autorizações |
@@ -20,7 +20,8 @@
 - CSS próprio com design tokens em variáveis CSS (sem framework de UI), fontes Outfit (títulos) e Inter (interface) via `next/font`
 - PWA: `app/manifest.ts`, ícones próprios 192/512/maskable, service worker versionado em `public/sw.js`
 - Testes: **Vitest** (unitários) e **Playwright + axe-core** (e2e, acessibilidade, PWA)
-- Planejado (Fase B+): Supabase (Postgres/Auth/Realtime/Storage privado) e Vercel
+- Supabase: migrations prontas e testadas em Postgres embutido (PGlite); projeto real ainda não criado
+- Planejado: Vercel
 
 ## Como rodar
 
@@ -55,7 +56,9 @@ src/
   fixtures/            dados FICTÍCIOS determinísticos (11 modalidades × 30 concursos, bolões de vitrine)
   adapters/            contratos tipados de integrações (resultados, OCR, OTP, push, pagamentos) + fonte de fixtures
   lib/                 utilitários de navegador (storage tolerante a falhas, detecção de instalação)
+  server/              código só de servidor: autenticação (mock), utilitários HTTP
   proxy.ts             deny-by-default em /admin (403 até existir auth com papéis)
+supabase/              migrations (RLS deny-by-default) e shim para testes locais
 public/                ícones e service worker
 tests/unit, tests/e2e  testes
 docs/                  relatório de fase, arquitetura, pendências e riscos
@@ -74,4 +77,7 @@ scripts/               geração dos ícones a partir do SVG autoral
 
 - [docs/fase-a.md](docs/fase-a.md) — entrega da Fase A: arquivos, comandos, evidências, pendências, riscos e próximo passo
 - [docs/arquitetura.md](docs/arquitetura.md) — decisões de arquitetura e mapa de rotas
+- [docs/fase-b.md](docs/fase-b.md) — entrega da Fase B
+- [docs/auth.md](docs/auth.md) — cadastro, sessão e recuperação de acesso
+- [docs/regras-modalidades.md](docs/regras-modalidades.md) — regras de conferência e status de verificação
 - [docs/pendencias.md](docs/pendencias.md) — gates externos e itens a confirmar

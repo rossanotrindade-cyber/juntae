@@ -343,3 +343,18 @@ fieldset { border: 0; padding: 0; margin: 0; }
 
 /* Onboarding cobre o shell inteiro (sem navegação durante a apresentação). */
 .onboarding { position: fixed; inset: 0; z-index: 60; overflow-y: auto; }
+
+/* Formulários */
+.input {
+  min-height: var(--touch); width: 100%; padding: 0 14px; font: inherit; color: var(--c-text);
+  background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-md);
+}
+.input:focus-visible { outline: 3px solid var(--c-focus); outline-offset: 1px; }
+select.input { padding-right: 8px; }
+.check { display: flex; align-items: flex-start; gap: 10px; min-height: var(--touch); cursor: pointer; }
+.check input { width: 22px; height: 22px; margin-top: 2px; flex: none; accent-color: var(--c-primary); }
+.picks { display: flex; gap: 6px; }
+.picks label { display: inline-grid; place-items: center; min-width: var(--touch); min-height: var(--touch); border: 1px solid var(--c-border); border-radius: var(--radius-sm); cursor: pointer; font-weight: 700; }
+.picks label:has(input:checked) { background: var(--c-info-bg); border-color: var(--c-primary); color: var(--c-primary); }
+.picks label:has(input:focus-visible) { outline: 3px solid var(--c-focus); }
+.picks input { position: absolute; opacity: 0; pointer-events: none; }
