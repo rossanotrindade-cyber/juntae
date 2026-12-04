@@ -14,9 +14,9 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Detalhe do bolão" };
 
 export default async function PoolDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const pool = poolStore().get((await params).id);
+  const pool = await poolStore().get((await params).id);
   if (!pool) notFound();
-  const mode = chatMode();
+  const mode = await chatMode();
   return (
     <div className="page">
       <PageHeader title={pool.title} subtitle={`${MODALITIES[pool.modality].name} · concurso ${pool.contestNumber} · sorteio em ${formatCivilDate(pool.drawDate)}`} />

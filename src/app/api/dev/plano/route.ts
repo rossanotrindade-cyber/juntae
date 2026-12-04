@@ -11,10 +11,10 @@ import { requireUser } from "@/server/session";
 export async function POST(req: NextRequest) {
   if (appEnv() === "production") return json({ error: "not_found" }, 404);
   if (!sameOrigin(req)) return json({ error: "forbidden" }, 403);
-  const u = requireUser(req);
+  const u = await requireUser(req);
   if (!u.ok) return u.response;
   const body = await readJson<{ plan?: string }>(req);
   if (body?.plan !== "free" && body?.plan !== "plus") return u.finish(json({ error: "invalid_request" }, 400));
-  authService().setPlan(u.profile.id, body.plan);
+  await authService().setPlan(u.profile.id, body.plan);
   return u.finish(json({ plan: body.plan, dev: true }));
 }

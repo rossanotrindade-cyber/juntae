@@ -16,14 +16,14 @@ const PLUS_MAX = 500;
  */
 export async function POST(req: NextRequest) {
   if (!sameOrigin(req)) return json({ error: "forbidden" }, 403);
-  const plan = optionalPlan(req);
+  const plan = await optionalPlan(req);
   const body = await readJson<{ games?: Game[] }>(req, 512_000);
   let games: Game[];
   if (Array.isArray(body?.games)) {
     games = body.games;
   } else if (plan === "plus") {
-    const auth = authService().authenticate(sessionToken(req));
-    games = auth.ok ? gameStore().list(auth.profile.id).map((g) => g.game).filter((g): g is Game => !!g) : [];
+    const auth = await authService().authenticate(sessionToken(req));
+    games = auth.ok ? (await gameStore().list(auth.profile.id)).map((g) => g.game).filter((g): g is Game => !!g) : [];
   } else {
     return json({ error: "invalid_request", message: "Envie os jogos a conferir" }, 400);
   }

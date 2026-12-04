@@ -13,7 +13,7 @@ const KEY_RE = /^[A-Za-z0-9_-]{8,64}$/;
  */
 export async function POST(req: NextRequest) {
   if (!sameOrigin(req)) return json({ error: "forbidden" }, 403);
-  const u = requireUser(req);
+  const u = await requireUser(req);
   if (!u.ok) return u.response;
   const key = req.headers.get("idempotency-key") ?? "";
   if (!KEY_RE.test(key)) return u.finish(json({ error: "invalid_request", message: "Cabeçalho Idempotency-Key ausente ou inválido" }, 400));
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
   if (!mime) return u.finish(json({ error: "unsupported_type", message: "Use uma foto JPG, PNG ou WebP" }, 415));
 
   const quota = scanQuota();
-  const r = quota.reserve(u.profile.id, u.profile.plan, key);
+  const r = await quota.reserve(u.profile.id, u.profile.plan, key);
   if (!r.ok) {
     return u.finish(json({
       error: "quota_exceeded", used: r.used, limit: r.limit,
@@ -50,18 +50,18 @@ export async function POST(req: NextRequest) {
 
   const outcome = mockOcr(bytes);
   if (outcome.kind === "technical_failure") {
-    quota.cancel(r.reservation);
-    return u.finish(json({ error: "ocr_failed", message: "Não conseguimos ler agora. Tente de novo; esta tentativa não contou na sua cota.", used: quota.used(u.profile.id), limit: r.limit }, 503));
+    await quota.cancel(r.reservation);
+    return u.finish(json({ error: "ocr_failed", message: "Não conseguimos ler agora. Tente de novo; esta tentativa não contou na sua cota.", used: await quota.used(u.profile.id), limit: r.limit }, 503));
   }
   if (outcome.kind === "not_a_receipt") {
-    quota.cancel(r.reservation);
-    return u.finish(json({ error: "not_a_receipt", message: "A imagem não parece um comprovante. Esta tentativa não contou na sua cota.", used: quota.used(u.profile.id), limit: r.limit }, 422));
+    await quota.cancel(r.reservation);
+    return u.finish(json({ error: "not_a_receipt", message: "A imagem não parece um comprovante. Esta tentativa não contou na sua cota.", used: await quota.used(u.profile.id), limit: r.limit }, 422));
   }
-  quota.complete(r.reservation);
-  analytics().track("primeiro_ocr_valido", `u:${u.profile.id}`, { modality: outcome.modality }, { once: true });
+  await quota.complete(r.reservation);
+  await analytics().track("primeiro_ocr_valido", `u:${u.profile.id}`, { modality: outcome.modality }, { once: true });
   return u.finish(json({
     status: "read", simulated: true, mime,
     reading: { modality: outcome.modality, numbers: outcome.numbers, contest: outcome.contest, confidence: outcome.confidence, warnings: outcome.warnings, needsReview: outcome.numbers.some((n) => n === null) },
-    used: quota.used(u.profile.id), limit: r.limit,
+    used: await quota.used(u.profile.id), limit: r.limit,
   }));
 }

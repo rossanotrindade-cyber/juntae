@@ -2,12 +2,18 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto
 
 /**
  * Segredo para HMAC de códigos e tokens. No ambiente lógico de produção é obrigatório (AUTH_SECRET).
- * Em desenvolvimento/staging sem AUTH_SECRET, gera um segredo aleatório por processo: nenhuma credencial fixa no código.
+ * Sem AUTH_SECRET mas com o segredo JWT do Supabase (definido pela integração Supabase↔Vercel), deriva
+ * um segredo estável a partir dele: todas as instâncias serverless precisam do MESMO segredo para
+ * validar códigos e sessões guardados no banco.
+ * Em desenvolvimento local sem nenhum dos dois, gera um segredo aleatório por processo: nenhuma credencial fixa no código.
  */
 let devSecret: string | null = null;
+let derived: string | null = null;
 function secret(): string {
   const s = process.env.AUTH_SECRET;
   if (s && s.length >= 32) return s;
+  const jwt = process.env.SUPABASE_JWT_SECRET;
+  if (jwt && jwt.length >= 32) return (derived ??= createHmac("sha256", jwt).update("juntae:auth-secret:v1").digest("hex"));
   if (process.env.NEXT_PUBLIC_APP_ENV === "production") {
     throw new Error("AUTH_SECRET ausente ou curto (mínimo 32 caracteres)");
   }

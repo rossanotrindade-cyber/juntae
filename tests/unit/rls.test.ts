@@ -31,7 +31,7 @@ beforeAll(async () => {
 
   // Seed como superusuário (equivalente ao service_role/coletor).
   await db.exec(`
-    insert into modalities (id, name, rules, rules_version) values ('mega-sena', 'Mega-Sena', '{}', 'fase-b-1');
+    insert into modalities (id, name, rules, rules_version) values ('mega-sena', 'Mega-Sena', '{}', 'fase-b-1') on conflict do nothing;
     insert into contests (modality_id, number, draw_date, status, source, fetched_at)
       values ('mega-sena', 1001, '2026-12-03', 'published', 'fixture-demo', now());
     insert into draw_segments values (1, 'dezenas', 'numbers', '[1,2,3,4,5,6]');

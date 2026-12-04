@@ -40,30 +40,7 @@ export function can(role: StaffRole | null | undefined, perm: Permission): boole
 
 export interface StaffMember { userId: string; role: StaffRole; active: boolean; grantedAt: string; grantedBy: string }
 
-export class StaffDirectory {
-  private members = new Map<string, StaffMember>();
-  constructor(private clock: () => number = () => Date.now()) {}
-
-  roleOf(userId: string): StaffRole | null {
-    const m = this.members.get(userId);
-    return m?.active ? m.role : null;
-  }
-  list(): StaffMember[] { return [...this.members.values()]; }
-  grant(userId: string, role: StaffRole, by: string): StaffMember {
-    const m: StaffMember = { userId, role, active: true, grantedAt: new Date(this.clock()).toISOString(), grantedBy: by };
-    this.members.set(userId, m);
-    return m;
-  }
-  revoke(userId: string): boolean {
-    const m = this.members.get(userId);
-    if (!m || !m.active) return false;
-    m.active = false;
-    return true;
-  }
-  /** Ativos com uma permissão (ex.: quem pode receber transferências de atendimento). */
-  withPermission(perm: Permission): StaffMember[] {
-    return this.list().filter((m) => m.active && can(m.role, perm));
-  }
-}
+/** Implementações (memória e banco) em staff-store.ts. */
+export { MemoryStaffStore as StaffDirectory } from "./staff-store";
 
 export const isStaffRole = (v: unknown): v is StaffRole => typeof v === "string" && v in ROLE_LABEL;

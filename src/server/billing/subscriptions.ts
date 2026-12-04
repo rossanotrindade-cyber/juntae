@@ -13,6 +13,7 @@
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { PLUS_PRICES, type Billing } from "@/domain/plans";
+import type { Sql } from "../db/sql";
 
 export const PRODUCTS = {
   "juntae-plus-mensal": { billing: "monthly" as Billing, amount: PLUS_PRICES.monthly.amount, currency: "BRL", months: 1 },
@@ -59,21 +60,129 @@ export type ProcessResult =
   | { ok: true; outcome: "applied" | "duplicate" | "stale_ignored"; subscription?: Subscription }
   | { ok: false; status: number; code: string };
 
-export class SubscriptionService {
+export interface SubRepo {
+  /** Executa fn com exclusão mútua pela chave (transação + trava no banco). */
+  locked<T>(key: string, fn: (repo: SubRepo) => Promise<T>): Promise<T>;
+  insertCheckout(c: Checkout): Promise<void>;
+  getCheckout(ref: string): Promise<Checkout | null>;
+  latestCheckout(userId: string, product: ProductId): Promise<Checkout | null>;
+  getEvent(id: string): Promise<StoredEvent | null>;
+  insertEvent(e: StoredEvent): Promise<void>;
+  getSub(ref: string): Promise<Subscription | null>;
+  saveSub(s: Subscription): Promise<void>;
+  listSubs(): Promise<Subscription[]>;
+  countEvents(): Promise<number>;
+  listEvents(limit: number): Promise<StoredEvent[]>;
+}
+
+export class MemorySubRepo implements SubRepo {
   readonly checkouts = new Map<string, Checkout>();
   readonly subscriptions = new Map<string, Subscription>();
   readonly events = new Map<string, StoredEvent>();
-  constructor(private clock: () => number = () => Date.now(), private onPlanChange: (userId: string, plan: "free" | "plus") => void = () => {}) {}
+  private chains = new Map<string, Promise<unknown>>();
+  async locked<T>(key: string, fn: (repo: SubRepo) => Promise<T>): Promise<T> {
+    const prev = this.chains.get(key) ?? Promise.resolve();
+    const run = prev.then(() => fn(this), () => fn(this));
+    this.chains.set(key, run.catch(() => {}));
+    return run;
+  }
+  async insertCheckout(c: Checkout) { this.checkouts.set(c.ref, { ...c }); }
+  async getCheckout(ref: string) { return this.checkouts.get(ref) ?? null; }
+  async latestCheckout(userId: string, product: ProductId) {
+    return [...this.checkouts.values()].filter((c) => c.userId === userId && c.product === product).sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+  }
+  async getEvent(id: string) { return this.events.get(id) ?? null; }
+  async insertEvent(e: StoredEvent) { if (!this.events.has(e.id)) this.events.set(e.id, e); }
+  async getSub(ref: string) { const x = this.subscriptions.get(ref); return x ? { ...x } : null; }
+  async saveSub(s: Subscription) { this.subscriptions.set(s.ref, { ...s }); }
+  async listSubs() { return [...this.subscriptions.values()].map((x) => ({ ...x })); }
+  async countEvents() { return this.events.size; }
+  async listEvents(limit: number) { return [...this.events.values()].slice(-limit).reverse(); }
+}
 
-  startCheckout(userId: string, billing: Billing): Checkout {
+const isoOf = (v: unknown) => new Date(v instanceof Date ? v : String(v)).toISOString();
+const msOf = (v: unknown) => new Date(v instanceof Date ? v : String(v)).getTime();
+type SubRow = { provider_ref: string; profile_id: string; product: ProductId; status: SubStatus; period_end: unknown; last_event_at: unknown; needs_review: boolean; updated_at: unknown };
+const toSub = (r: SubRow): Subscription => ({
+  ref: r.provider_ref, userId: r.profile_id, product: r.product, status: r.status, periodEnd: r.period_end == null ? null : isoOf(r.period_end),
+  lastEventAt: isoOf(r.last_event_at), needsReview: r.needs_review, updatedAt: msOf(r.updated_at),
+});
+
+export class PgSubRepo implements SubRepo {
+  constructor(private sql: Sql) {}
+  async locked<T>(key: string, fn: (repo: SubRepo) => Promise<T>): Promise<T> {
+    return this.sql.tx(async (q) => {
+      await q.query("select pg_advisory_xact_lock(hashtext($1))", [`sub:${key}`]);
+      return fn(new PgSubRepo(q));
+    });
+  }
+  async insertCheckout(c: Checkout) {
+    await this.sql.query("insert into checkouts (ref, profile_id, product, created_at) values ($1, $2, $3, $4)", [c.ref, c.userId, c.product, new Date(c.createdAt).toISOString()]);
+  }
+  async getCheckout(ref: string) {
+    const [r] = await this.sql.query<{ ref: string; profile_id: string; product: ProductId; created_at: unknown }>("select * from checkouts where ref = $1", [ref]);
+    return r ? { ref: r.ref, userId: r.profile_id, product: r.product, createdAt: msOf(r.created_at) } : null;
+  }
+  async latestCheckout(userId: string, product: ProductId) {
+    const [r] = await this.sql.query<{ ref: string; profile_id: string; product: ProductId; created_at: unknown }>(
+      "select * from checkouts where profile_id = $1 and product = $2 order by created_at desc limit 1", [userId, product]);
+    return r ? { ref: r.ref, userId: r.profile_id, product: r.product, createdAt: msOf(r.created_at) } : null;
+  }
+  async getEvent(id: string) {
+    const [r] = await this.sql.query<{ external_id: string; payload_hash: string; type: EventType; received_at: unknown; outcome: string; subscription_ref: string | null }>(
+      "select * from webhook_events where external_id = $1", [id]);
+    return r ? { id: r.external_id, hash: r.payload_hash, type: r.type, receivedAt: msOf(r.received_at), outcome: r.outcome, subscriptionRef: r.subscription_ref } : null;
+  }
+  async insertEvent(e: StoredEvent) {
+    await this.sql.query(
+      "insert into webhook_events (external_id, payload_hash, type, received_at, outcome, subscription_ref) values ($1, $2, $3, $4, $5, $6) on conflict (external_id) do nothing",
+      [e.id, e.hash, e.type, new Date(e.receivedAt).toISOString(), e.outcome, e.subscriptionRef]);
+  }
+  async getSub(ref: string) {
+    const [r] = await this.sql.query<SubRow>("select * from subscriptions where provider_ref = $1", [ref]);
+    return r ? toSub(r) : null;
+  }
+  async saveSub(s: Subscription) {
+    await this.sql.query(
+      `insert into subscriptions (provider_ref, profile_id, product, status, period_end, last_event_at, needs_review, updated_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
+       on conflict (provider_ref) do update set status = excluded.status, period_end = excluded.period_end, last_event_at = excluded.last_event_at,
+         needs_review = excluded.needs_review, updated_at = excluded.updated_at`,
+      [s.ref, s.userId, s.product, s.status, s.periodEnd, s.lastEventAt, s.needsReview, new Date(s.updatedAt).toISOString()]);
+  }
+  async listSubs() { return (await this.sql.query<SubRow>("select * from subscriptions order by updated_at desc limit 1000")).map(toSub); }
+  async countEvents() {
+    const [r] = await this.sql.query<{ n: number | string }>("select count(*)::int as n from webhook_events");
+    return Number(r?.n ?? 0);
+  }
+  async listEvents(limit: number) {
+    const rows = await this.sql.query<{ external_id: string; payload_hash: string; type: EventType; received_at: unknown; outcome: string; subscription_ref: string | null }>(
+      "select * from webhook_events order by received_at desc limit $1", [limit]);
+    return rows.map((r) => ({ id: r.external_id, hash: r.payload_hash, type: r.type, receivedAt: msOf(r.received_at), outcome: r.outcome, subscriptionRef: r.subscription_ref }));
+  }
+}
+
+export class SubscriptionService {
+  readonly repo: SubRepo;
+  constructor(
+    private clock: () => number = () => Date.now(),
+    private onPlanChange: (userId: string, plan: "free" | "plus") => void | Promise<void> = () => {},
+    repo?: SubRepo,
+  ) {
+    this.repo = repo ?? new MemorySubRepo();
+  }
+
+  async startCheckout(userId: string, billing: Billing): Promise<Checkout> {
     const c: Checkout = { ref: `ck_${randomBytes(9).toString("base64url")}`, userId, product: productFor(billing), createdAt: this.clock() };
-    this.checkouts.set(c.ref, c);
+    await this.repo.insertCheckout(c);
     return c;
   }
 
-  forUser(userId: string): Subscription | null {
-    return [...this.subscriptions.values()].filter((s) => s.userId === userId).sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
+  async forUser(userId: string): Promise<Subscription | null> {
+    return (await this.repo.listSubs()).filter((s) => s.userId === userId).sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
   }
+
+  list() { return this.repo.listSubs(); }
 
   /** Plus vigente: ativa, ou cancelada/pendente ainda dentro do período pago. */
   entitled(s: Subscription | null, now = this.clock()): boolean {
@@ -88,7 +197,7 @@ export class SubscriptionService {
     return timingSafeEqual(Buffer.from(signBody(secret, rawBody), "hex"), Buffer.from(signature, "hex"));
   }
 
-  process(rawBody: string, signature: string | null, secret: string): ProcessResult {
+  async process(rawBody: string, signature: string | null, secret: string): Promise<ProcessResult> {
     if (!this.verify(rawBody, signature, secret)) return { ok: false, status: 401, code: "invalid_signature" };
     let ev: WebhookEvent;
     try { ev = JSON.parse(rawBody) as WebhookEvent; } catch { return { ok: false, status: 400, code: "invalid_json" }; }
@@ -96,61 +205,71 @@ export class SubscriptionService {
       return { ok: false, status: 422, code: "invalid_event" };
     }
     const hash = createHash("sha256").update(rawBody).digest("hex");
-    const prev = this.events.get(ev.id);
-    if (prev) return prev.hash === hash ? { ok: true, outcome: "duplicate" } : { ok: false, status: 409, code: "event_id_conflict" };
+    // trava pela assinatura: eventos da mesma assinatura (e reenvios do mesmo id) são processados um por vez
+    const result = await this.repo.locked(ev.data.subscriptionRef, async (repo) => {
+      const prev = await repo.getEvent(ev.id);
+      if (prev) return prev.hash === hash ? { ok: true as const, outcome: "duplicate" as const } : { ok: false as const, status: 409, code: "event_id_conflict" };
 
-    const store = (outcome: string) => this.events.set(ev.id, { id: ev.id, hash, type: ev.type, receivedAt: this.clock(), outcome, subscriptionRef: ev.data.subscriptionRef });
-    const checkout = this.checkouts.get(ev.data.checkoutRef);
-    const product = PRODUCTS[ev.data.product as ProductId];
-    if (!checkout) { store("rejected:unknown_checkout"); return { ok: false, status: 422, code: "unknown_checkout" }; }
-    if (!product || ev.data.product !== checkout.product || Math.abs(ev.data.amount - product.amount) > 0.001 || ev.data.currency !== product.currency) {
-      store("rejected:mismatch"); return { ok: false, status: 422, code: "product_mismatch" };
-    }
-
-    let sub = this.subscriptions.get(ev.data.subscriptionRef);
-    if (sub && sub.userId !== checkout.userId) { store("rejected:owner_mismatch"); return { ok: false, status: 422, code: "owner_mismatch" }; }
-    const terminal = ev.type === "payment.refunded" || ev.type === "payment.chargeback";
-    if (sub && !terminal && (Date.parse(ev.occurredAt) < Date.parse(sub.lastEventAt) || sub.status === "refunded" || sub.status === "chargeback")) {
-      store("stale_ignored"); return { ok: true, outcome: "stale_ignored", subscription: sub };
-    }
-    sub ??= { ref: ev.data.subscriptionRef, userId: checkout.userId, product: checkout.product, status: "pending", periodEnd: null, lastEventAt: ev.occurredAt, needsReview: false, updatedAt: this.clock() };
-    const occurred = Date.parse(ev.occurredAt);
-    switch (ev.type) {
-      case "payment.approved":
-      case "subscription.renewed": {
-        const base = Math.max(occurred, sub.periodEnd ? Date.parse(sub.periodEnd) : 0);
-        sub.periodEnd = ev.data.periodEnd ?? addMonths(ev.type === "payment.approved" && sub.status !== "active" ? occurred : base, product.months);
-        sub.status = "active";
-        break;
+      const store = (outcome: string) => repo.insertEvent({ id: ev.id, hash, type: ev.type, receivedAt: this.clock(), outcome, subscriptionRef: ev.data.subscriptionRef });
+      const checkout = await repo.getCheckout(ev.data.checkoutRef);
+      const product = PRODUCTS[ev.data.product as ProductId];
+      if (!checkout) { await store("rejected:unknown_checkout"); return { ok: false as const, status: 422, code: "unknown_checkout" }; }
+      if (!product || ev.data.product !== checkout.product || Math.abs(ev.data.amount - product.amount) > 0.001 || ev.data.currency !== product.currency) {
+        await store("rejected:mismatch"); return { ok: false as const, status: 422, code: "product_mismatch" };
       }
-      case "subscription.canceled": sub.status = sub.periodEnd ? "canceled" : "expired"; break;
-      case "payment.failed": sub.status = "past_due"; break;
-      case "payment.refunded": sub.status = "refunded"; sub.needsReview = true; break;
-      case "payment.chargeback": sub.status = "chargeback"; sub.needsReview = true; break;
+
+      let sub = await repo.getSub(ev.data.subscriptionRef);
+      if (sub && sub.userId !== checkout.userId) { await store("rejected:owner_mismatch"); return { ok: false as const, status: 422, code: "owner_mismatch" }; }
+      const terminal = ev.type === "payment.refunded" || ev.type === "payment.chargeback";
+      if (sub && !terminal && (Date.parse(ev.occurredAt) < Date.parse(sub.lastEventAt) || sub.status === "refunded" || sub.status === "chargeback")) {
+        await store("stale_ignored"); return { ok: true as const, outcome: "stale_ignored" as const, subscription: sub };
+      }
+      sub ??= { ref: ev.data.subscriptionRef, userId: checkout.userId, product: checkout.product, status: "pending", periodEnd: null, lastEventAt: ev.occurredAt, needsReview: false, updatedAt: this.clock() };
+      const occurred = Date.parse(ev.occurredAt);
+      switch (ev.type) {
+        case "payment.approved":
+        case "subscription.renewed": {
+          const base = Math.max(occurred, sub.periodEnd ? Date.parse(sub.periodEnd) : 0);
+          sub.periodEnd = ev.data.periodEnd ?? addMonths(ev.type === "payment.approved" && sub.status !== "active" ? occurred : base, product.months);
+          sub.status = "active";
+          break;
+        }
+        case "subscription.canceled": sub.status = sub.periodEnd ? "canceled" : "expired"; break;
+        case "payment.failed": sub.status = "past_due"; break;
+        case "payment.refunded": sub.status = "refunded"; sub.needsReview = true; break;
+        case "payment.chargeback": sub.status = "chargeback"; sub.needsReview = true; break;
+      }
+      if (Date.parse(ev.occurredAt) > Date.parse(sub.lastEventAt)) sub.lastEventAt = ev.occurredAt;
+      sub.updatedAt = this.clock();
+      await repo.saveSub(sub);
+      await store("applied");
+      return { ok: true as const, outcome: "applied" as const, subscription: sub };
+    });
+    if (result.ok && result.outcome === "applied" && result.subscription) {
+      await this.onPlanChange(result.subscription.userId, this.entitled(result.subscription) ? "plus" : "free");
     }
-    if (Date.parse(ev.occurredAt) > Date.parse(sub.lastEventAt)) sub.lastEventAt = ev.occurredAt;
-    sub.updatedAt = this.clock();
-    this.subscriptions.set(sub.ref, sub);
-    store("applied");
-    this.onPlanChange(sub.userId, this.entitled(sub) ? "plus" : "free");
-    return { ok: true, outcome: "applied", subscription: sub };
+    return result;
   }
 
   /** Reconciliação periódica: expira períodos vencidos e realinha o plano de cada assinante. */
-  reconcile(): { checked: number; changed: { ref: string; userId: string; plan: "free" | "plus" }[] } {
+  async reconcile(): Promise<{ checked: number; changed: { ref: string; userId: string; plan: "free" | "plus" }[] }> {
     const now = this.clock();
     const changed: { ref: string; userId: string; plan: "free" | "plus" }[] = [];
     const latest = new Map<string, Subscription>();
-    for (const s of this.subscriptions.values()) {
-      if ((s.status === "canceled" || s.status === "past_due" || s.status === "active") && s.periodEnd && Date.parse(s.periodEnd) <= now) { s.status = "expired"; s.updatedAt = now; }
+    const all = await this.repo.listSubs();
+    for (const s of all) {
+      if ((s.status === "canceled" || s.status === "past_due" || s.status === "active") && s.periodEnd && Date.parse(s.periodEnd) <= now) {
+        s.status = "expired"; s.updatedAt = now;
+        await this.repo.saveSub(s);
+      }
       const cur = latest.get(s.userId);
       if (!cur || s.updatedAt > cur.updatedAt) latest.set(s.userId, s);
     }
     for (const s of latest.values()) {
       const plan = this.entitled(s, now) ? "plus" : "free";
       changed.push({ ref: s.ref, userId: s.userId, plan });
-      this.onPlanChange(s.userId, plan);
+      await this.onPlanChange(s.userId, plan);
     }
-    return { checked: this.subscriptions.size, changed };
+    return { checked: all.length, changed };
   }
 }

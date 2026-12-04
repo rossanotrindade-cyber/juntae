@@ -8,12 +8,14 @@ Regra da Fase E: cada integração real só é ligada depois que o seu gate esti
 
 | Passo | Quem faz | Situação |
 |---|---|---|
-| Criar conta Supabase (entrar com GitHub) e um projeto `juntae-dev` na região São Paulo (sa-east-1) | Rossano | Pendente |
-| Passar para o ambiente da sessão: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (só servidor) e a chave anon | Rossano (segredos do ambiente, nunca no chat) | Pendente |
-| Aplicar as migrations de `supabase/migrations/` no projeto dev e rodar os testes de RLS contra ele | Claude | Pendente |
-| Trocar os serviços em memória por repositórios Supabase, mantendo os mesmos contratos e testes | Claude | Pendente |
-| Criar conta Vercel (entrar com GitHub) e importar o repositório `juntae` como projeto de preview | Rossano | Pendente |
-| Configurar as variáveis na Vercel: `NEXT_PUBLIC_APP_ENV=staging`, `AUTH_SECRET`, `BILLING_WEBHOOK_SECRET`, variáveis Supabase | Rossano, com instruções do Claude | Pendente |
+| Criar conta Supabase e o projeto `juntae-dev` | Rossano | ✅ Feito (04/12/2026) |
+| Criar conta Vercel e importar o repositório `juntae` | Rossano | ✅ Feito (equipe Mogzy) |
+| Ligar Supabase → Vercel pela integração oficial (chaves vão direto, sem passar por ninguém) | Rossano | ✅ Feito |
+| Trocar os serviços em memória por repositórios Postgres, mantendo os mesmos contratos e testes | Claude | ✅ Feito (suíte de contrato em memória, PGlite e Postgres 16) |
+| Aplicar as migrations automaticamente no build | Claude | ✅ Feito (`scripts/migrate.mjs`) |
+| Validar cadastro, sessão e admin no site publicado | Claude + Rossano | Pendente (após o merge) |
+| Definir `BOOTSTRAP_ADMIN_PHONES` (telefone do proprietário) na Vercel para virar admin | Rossano | Pendente |
+| Definir `AUTH_SECRET` e `BILLING_WEBHOOK_SECRET` próprios antes de produção | Rossano | Pendente (hoje: derivado do segredo JWT / mock) |
 | Validar no preview: instalação PWA e push em iOS Safari e Android Chrome reais | Rossano (aparelhos) + Claude (roteiro) | Pendente |
 
 ## 2. Gates externos (cada um libera só a sua integração)

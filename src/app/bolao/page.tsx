@@ -11,17 +11,17 @@ import { ModalityAvatar } from "@/components/ContestBits";
 import { AvailabilityBadge } from "./AvailabilityBadge";
 import { settingsStore } from "@/server/context";
 
-const settingsHours = () => settingsStore().settings.operatingHours;
+const settingsHours = async () => (await settingsStore().get()).operatingHours;
 
 export const metadata: Metadata = { title: "Bolão do Dia" };
 export const dynamic = "force-dynamic";
 
 const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
-export default function PoolsPage() {
+export default async function PoolsPage() {
   const commercial = isEnabled("bolaoCommercial");
-  const mode = chatMode();
-  const hours = settingsHours();
+  const mode = await chatMode();
+  const hours = await settingsHours();
   return (
     <div className="page">
       <PageHeader title="Bolão do Dia" subtitle="Bolões administrados com atendimento humano. Tire dúvidas com um atendente." />
@@ -29,7 +29,7 @@ export default function PoolsPage() {
         Vitrine de demonstração. {commercial ? "" : mode === "simulado" ? "Atendimento em modo simulado (desenvolvimento). " : "O atendimento comercial está desativado até a conclusão das autorizações necessárias. "}Nenhuma cota é vendida pelo app.
       </DemoBanner>
       <div className="card-grid">
-        {poolStore().list().map((p) => (
+        {(await poolStore().list()).map((p) => (
           <Link key={p.id} href={`/bolao/${p.id}`} className="card card--link">
             <div className="card__head">
               <div className="mod-title">

@@ -8,9 +8,9 @@ import { can, MODULE_PERMISSION } from "@/server/admin/staff";
  * módulo, conferidos no servidor antes de renderizar. A página repete a checagem (defesa em
  * profundidade) e cada ação em /api/admin confere sua própria permissão.
  */
-export function proxy(request: NextRequest) {
-  const profile = authService().peek(request.cookies.get("jt_session")?.value);
-  const role = profile ? staffDirectory().roleOf(profile.id) : null;
+export async function proxy(request: NextRequest) {
+  const profile = await authService().peek(request.cookies.get("jt_session")?.value);
+  const role = profile ? await staffDirectory().roleOf(profile.id) : null;
   const parts = request.nextUrl.pathname.split("/");
   const slug = parts[1] === "chat" ? "atendimento" : parts[2];
   const perm = slug ? MODULE_PERMISSION[slug] : undefined;

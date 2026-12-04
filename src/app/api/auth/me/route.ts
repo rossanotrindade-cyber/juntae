@@ -5,7 +5,7 @@ import { clearSessionCookie, json, sessionToken, setSessionCookie } from "@/serv
 
 /** Sessão atual. Rotaciona o token quando necessário (sem pedir código). */
 export async function GET(req: NextRequest) {
-  const r = authService().authenticate(sessionToken(req));
+  const r = await authService().authenticate(sessionToken(req));
   if (!r.ok) {
     const res = json({ authenticated: false, error: r.code }, r.code === "no_session" ? 200 : 401);
     if (r.code !== "no_session") clearSessionCookie(res);

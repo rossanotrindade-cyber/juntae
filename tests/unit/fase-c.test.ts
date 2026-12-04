@@ -7,9 +7,8 @@ import { entryToText } from "@/domain/entry-text";
 import { MODALITY_IDS } from "@/domain/modalities";
 import { mulberry32 } from "@/fixtures/rng";
 import { contestHistory, type Contest } from "@/fixtures/contests";
-import { ScanQuota, periodOf } from "@/server/scanner/quota";
+import { periodOf } from "@/server/scanner/quota";
 import { mockOcr, sniffImageMime, MAX_UPLOAD_BYTES } from "@/server/scanner/ocr-mock";
-import { GameStore } from "@/server/games/store";
 import { gamesToTxt, textToPdf } from "@/server/games/export";
 import { statsReport } from "@/server/stats/report";
 import type { Game } from "@/domain/games";
@@ -83,32 +82,10 @@ describe("estatísticas Plus", () => {
   });
 });
 
-describe("cota de leituras (memória)", () => {
-  it("Free 3/mês, idempotente, falha técnica não conta", () => {
-    const q = new ScanQuota(() => Date.parse("2026-12-04T15:00:00Z"));
-    const a = q.reserve("u", "free", "k1");
-    expect(q.reserve("u", "free", "k1")).toMatchObject({ ok: true, replay: true, used: 1 });
-    q.complete(a.ok ? a.reservation : (null as never));
-    const b = q.reserve("u", "free", "k2");
-    q.cancel(b.ok ? b.reservation : (null as never));
-    q.reserve("u", "free", "k3"); q.reserve("u", "free", "k4");
-    expect(q.reserve("u", "free", "k5")).toMatchObject({ ok: false, code: "quota_exceeded", used: 3, limit: 3 });
-    expect(q.reserve("u", "plus", "k5")).toMatchObject({ ok: true, limit: 30 });
-  });
-  it("reservas concorrentes não ultrapassam o limite", async () => {
-    const q = new ScanQuota();
-    const results = await Promise.all(Array.from({ length: 10 }, (_, i) => Promise.resolve().then(() => q.reserve("u", "free", `key${i}`))));
-    expect(results.filter((r) => r.ok)).toHaveLength(3);
-  });
-  it("mês civil de São Paulo, sem acúmulo", () => {
+describe("cota de leituras", () => {
+  it("mês civil de São Paulo (demais regras na suíte de persistência)", () => {
     expect(periodOf(new Date("2027-01-01T02:30:00Z"))).toBe("2026-12");
     expect(periodOf(new Date("2027-01-01T03:30:00Z"))).toBe("2027-01");
-    let now = Date.parse("2026-12-31T20:00:00Z");
-    const q = new ScanQuota(() => now);
-    ["a", "b", "c"].forEach((k) => q.reserve("u", "free", `chave-${k}`));
-    expect(q.reserve("u", "free", "chave-d").ok).toBe(false);
-    now = Date.parse("2027-01-01T12:00:00Z");
-    expect(q.reserve("u", "free", "chave-d")).toMatchObject({ ok: true, used: 1, limit: 3 });
   });
 });
 
@@ -137,32 +114,6 @@ describe("OCR simulado e upload", () => {
   });
 });
 
-describe("jogos no servidor", () => {
-  it("Free: 5 registros sem números; o 6º é bloqueado; excluir libera", () => {
-    const s = new GameStore();
-    for (let i = 0; i < 5; i++) expect(s.save("u", "free", megaGame(`game000${i}`)).ok).toBe(true);
-    expect(s.list("u")[0]!.game).toBeUndefined();
-    expect(s.save("u", "free", megaGame("game0005"))).toMatchObject({ ok: false, code: "limit_reached", count: 5, limit: 5 });
-    expect(s.remove("u", "game0001")).toBe(true);
-    expect(s.save("u", "free", megaGame("game0005")).ok).toBe(true);
-  });
-  it("Plus guarda backup; downgrade mantém tudo e bloqueia novas inclusões", () => {
-    const s = new GameStore();
-    for (let i = 0; i < 7; i++) s.save("u", "plus", megaGame(`plus000${i}`));
-    expect(s.list("u")[0]!.game?.entry).toBeDefined();
-    expect(s.save("u", "free", megaGame("plus0099"))).toMatchObject({ ok: false, code: "limit_reached" });
-    expect(s.count("u")).toBe(7);
-    expect(s.save("u", "free", megaGame("plus0001", [7, 8, 9, 10, 11, 12])).ok).toBe(true); // edição de existente
-  });
-  it("valida jogo, identificador e posse", () => {
-    const s = new GameStore();
-    expect(s.save("u", "plus", megaGame("game0001", [1, 2, 3]))).toMatchObject({ ok: false, code: "invalid_game" });
-    expect(s.save("u", "plus", megaGame("x"))).toMatchObject({ ok: false, code: "invalid_game" });
-    s.save("u", "plus", megaGame("game0002"));
-    expect(s.save("outro", "plus", megaGame("game0002"))).toMatchObject({ ok: false, code: "conflict" });
-    expect(s.remove("outro", "game0002")).toBe(false);
-  });
-});
 
 describe("exportação, backup e sincronização", () => {
   it("TXT legível e PDF válido", () => {

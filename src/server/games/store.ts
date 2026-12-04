@@ -24,24 +24,33 @@ export type SaveResult =
   | { ok: true; stored: StoredGame; count: number; limit: number }
   | { ok: false; code: "invalid_game" | "limit_reached" | "conflict"; errors?: string[]; count?: number; limit?: number };
 
-export class GameStore {
+export interface GameRepo {
+  list(userId: string): Promise<StoredGame[]>;
+  count(userId: string): Promise<number>;
+  save(userId: string, plan: PlanId, game: Game): Promise<SaveResult>;
+  remove(userId: string, id: string): Promise<boolean>;
+}
+
+export class GameStore implements GameRepo {
   private games = new Map<string, StoredGame>(); // id → registro
   constructor(private clock: () => number = () => Date.now()) {}
 
-  list(userId: string): StoredGame[] {
+  async list(userId: string): Promise<StoredGame[]> { return this.listSync(userId); }
+  /** Síncrono: sem await entre ler e gravar, o limite é atômico no processo. */
+  private listSync(userId: string): StoredGame[] {
     return [...this.games.values()].filter((g) => g.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  count(userId: string) { return this.list(userId).length; }
+  async count(userId: string) { return (await this.list(userId)).length; }
 
-  save(userId: string, plan: PlanId, game: Game): SaveResult {
+  async save(userId: string, plan: PlanId, game: Game): Promise<SaveResult> {
     const errors = validateGame(game);
     if (errors.length) return { ok: false, code: "invalid_game", errors };
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(game.id)) return { ok: false, code: "invalid_game", errors: ["Identificador inválido"] };
     const existing = this.games.get(game.id);
     if (existing && existing.userId !== userId) return { ok: false, code: "conflict" };
     const limit = PLAN_LIMITS[plan].manualGames;
-    const count = this.count(userId);
+    const count = this.listSync(userId).length;
     if (!existing && count >= limit) return { ok: false, code: "limit_reached", count, limit };
     const now = new Date(this.clock()).toISOString();
     const stored: StoredGame = {
@@ -53,7 +62,7 @@ export class GameStore {
     return { ok: true, stored, count: existing ? count : count + 1, limit };
   }
 
-  remove(userId: string, id: string): boolean {
+  async remove(userId: string, id: string): Promise<boolean> {
     const g = this.games.get(id);
     if (!g || g.userId !== userId) return false;
     this.games.delete(id);

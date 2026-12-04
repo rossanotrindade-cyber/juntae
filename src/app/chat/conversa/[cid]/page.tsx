@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 /** Visão da equipe de uma conversa. Papel conferido no servidor; a API confere cada ação. */
 export default async function StaffConversationPage({ params }: { params: Promise<{ cid: string }> }) {
   await staffPageGuard("support.queue");
-  const agents = staffDirectory().withPermission("support.queue").map((m) => ({ id: m.userId, name: authService().profiles.get(m.userId)?.name ?? "—" }));
+  const agents = await Promise.all((await staffDirectory().withPermission("support.queue")).map(async (m) => ({ id: m.userId, name: (await authService().getProfile(m.userId))?.name ?? "—" })));
   return (
     <div className="page" style={{ maxWidth: 760 }}>
       <PageHeader title="Conversa" subtitle="Central de atendimento" />
