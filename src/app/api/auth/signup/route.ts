@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { authService, type SignupInput } from "@/server/auth/service";
 import { json, readJson, sameOrigin, setSessionCookie } from "@/server/http";
+import { analytics } from "@/server/context";
 
 export async function POST(req: NextRequest) {
   if (!sameOrigin(req)) return json({ error: "forbidden" }, 403);
@@ -14,6 +15,7 @@ export async function POST(req: NextRequest) {
     req.headers.get("user-agent") ?? undefined,
   );
   if (!r.ok) return json({ error: r.code, message: r.message }, r.status);
+  analytics().track("cadastro_verificado", `u:${r.profile.id}`, undefined, { once: true });
   const res = json({ status: "signed_in", user: { name: r.profile.name } }, 201);
   setSessionCookie(res, r.token);
   return res;

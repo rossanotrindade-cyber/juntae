@@ -1,23 +1,25 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { notFound } from "next/navigation";
+import { poolStore } from "@/server/context";
+import { chatMode } from "@/server/chat/availability";
 import { PageHeader } from "@/components/PageHeader";
+import { DemoBanner } from "@/components/DemoBadge";
 import { StateView } from "@/components/StateView";
+import { ChatEntry } from "../ChatEntry";
 
 export const metadata: Metadata = { title: "Atendimento" };
+export const dynamic = "force-dynamic";
 
-/** Chat só para cadastro verificado (§11). Sem auth na Fase A: sempre mostra o bloqueio. */
-export default function ChatPage() {
+/** Atendimento do Bolão do Dia. Só para cadastro verificado; nenhuma cota é vendida pelo app. */
+export default async function ChatPage({ params }: { params: Promise<{ id: string }> }) {
+  const pool = poolStore().get((await params).id);
+  if (!pool) notFound();
+  const mode = chatMode();
   return (
-    <div className="page">
-      <PageHeader title="Atendimento" />
-      <div className="card">
-        <StateView
-          kind="empty"
-          title="Cadastro necessário"
-          text="Para conversar com um atendente, é preciso ter cadastro com WhatsApp verificado. O cadastro chega na Fase B."
-          action={<Link href="/bolao" className="btn btn--outline">Voltar ao Bolão</Link>}
-        />
-      </div>
+    <div className="page" style={{ maxWidth: 760 }}>
+      <PageHeader title="Atendimento" subtitle={pool.title} />
+      {mode === "simulado" && <DemoBanner>Atendimento SIMULADO (desenvolvimento): a equipe de teste responde pelo painel. Nenhuma cota é vendida pelo app.</DemoBanner>}
+      {mode === "desligado" ? <div className="card"><StateView kind="empty" title="Atendimento indisponível" text="O atendimento está desativado no momento." /></div> : <ChatEntry poolId={pool.id} />}
     </div>
   );
 }

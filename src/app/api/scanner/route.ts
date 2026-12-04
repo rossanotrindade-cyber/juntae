@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { scanQuota } from "@/server/context";
+import { analytics, scanQuota } from "@/server/context";
 import { json, sameOrigin } from "@/server/http";
 import { requireUser } from "@/server/session";
 import { MAX_UPLOAD_BYTES, mockOcr, sniffImageMime } from "@/server/scanner/ocr-mock";
@@ -58,6 +58,7 @@ export async function POST(req: NextRequest) {
     return u.finish(json({ error: "not_a_receipt", message: "A imagem não parece um comprovante. Esta tentativa não contou na sua cota.", used: quota.used(u.profile.id), limit: r.limit }, 422));
   }
   quota.complete(r.reservation);
+  analytics().track("primeiro_ocr_valido", `u:${u.profile.id}`, { modality: outcome.modality }, { once: true });
   return u.finish(json({
     status: "read", simulated: true, mime,
     reading: { modality: outcome.modality, numbers: outcome.numbers, contest: outcome.contest, confidence: outcome.confidence, warnings: outcome.warnings, needsReview: outcome.numbers.some((n) => n === null) },

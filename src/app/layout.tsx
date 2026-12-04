@@ -3,6 +3,7 @@ import { Inter, Outfit } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/AppShell";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { AnalyticsBoot } from "@/components/Analytics";
 import { PREFS_BOOT_SCRIPT } from "@/lib/storage";
 import { brand } from "@/design/tokens";
 
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <AppShell>{children}</AppShell>
         <ServiceWorkerRegister />
+        <AnalyticsBoot />
       </body>
     </html>
   );

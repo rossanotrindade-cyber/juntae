@@ -1,5 +1,5 @@
 /* Juntaê service worker — versionado. Aumente SW_VERSION a cada mudança de estratégia de cache. */
-const SW_VERSION = "juntae-sw-v2";
+const SW_VERSION = "juntae-sw-v3";
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const PAGES_CACHE = `${SW_VERSION}-pages`;
 const OFFLINE_URL = "/offline";
@@ -58,4 +58,22 @@ self.addEventListener("fetch", (event) => {
         .catch(async () => (await caches.match(request)) || (await caches.match(OFFLINE_URL)) || Response.error()),
     );
   }
+});
+
+/* Web Push (Fase D: pronto para o adaptador real; entrega atual é simulada no servidor). */
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+  const title = typeof data.title === "string" ? data.title : "Juntaê";
+  const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/";
+  event.waitUntil(self.registration.showNotification(title, { body: typeof data.body === "string" ? data.body : "", icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url }, tag: typeof data.tag === "string" ? data.tag : undefined }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    const same = list.find((c) => new URL(c.url).pathname === url);
+    return same ? same.focus() : self.clients.openWindow(url);
+  }));
 });

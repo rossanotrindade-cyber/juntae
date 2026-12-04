@@ -5,6 +5,7 @@ import { Preferences } from "@/components/Preferences";
 import { Icon } from "@/components/Icon";
 import { AccountCard } from "@/components/AccountCard";
 import { UsageCard } from "@/components/UsageCard";
+import { NotificationsCard } from "@/components/NotificationsCard";
 
 export const metadata: Metadata = { title: "Perfil" };
 
@@ -25,6 +26,7 @@ export default function ProfilePage() {
       <AccountCard />
 
       <UsageCard />
+      <NotificationsCard />
 
       <section className="card" aria-labelledby="prefs">
         <h2 id="prefs">Aparência</h2>

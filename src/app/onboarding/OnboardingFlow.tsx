@@ -1,5 +1,7 @@
 "use client";
 
+import { track } from "@/components/Analytics";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { KEYS, writeKey } from "@/lib/storage";
@@ -17,6 +19,7 @@ export function OnboardingFlow() {
   const last = step === STEPS.length - 1;
 
   function finish(status: "concluido" | "pulado") {
+    track(status === "concluido" ? "onboarding_concluido" : "onboarding_pulado");
     writeKey(KEYS.onboarding, status);
     router.replace("/");
   }

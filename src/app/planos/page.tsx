@@ -3,14 +3,17 @@ import { FEATURE_MATRIX, PLUS_PRICES, annualSavingsRatio } from "@/domain/plans"
 import { formatBRL } from "@/domain/format";
 import { isEnabled } from "@/domain/feature-flags";
 import { PageHeader } from "@/components/PageHeader";
+import { CheckoutButton } from "@/components/CheckoutButton";
+import { PlusViewTracker } from "@/components/Analytics";
 
 export const metadata: Metadata = { title: "Planos" };
 
 export default function PlansPage() {
-  const checkout = isEnabled("realCheckout");
+  const mode = isEnabled("realCheckout") ? "real" : process.env.NEXT_PUBLIC_APP_ENV === "production" ? "indisponivel" : "simulado";
   const savings = Math.round(annualSavingsRatio() * 100);
   return (
     <div className="page">
+      <PlusViewTracker feature="planos" />
       <PageHeader title="Planos" subtitle="O Free é gratuito e não exige assinatura. O Plus amplia limites e libera ferramentas de organização e análise." />
 
       <div className="card-grid">
@@ -23,7 +26,7 @@ export default function PlansPage() {
           <h2 id="p-monthly" style={{ margin: 0 }}>{PLUS_PRICES.monthly.label}</h2>
           <p className="price" style={{ margin: 0 }}>{formatBRL(PLUS_PRICES.monthly.amount)}</p>
           <p className="muted small" style={{ margin: 0 }}>{PLUS_PRICES.monthly.period}</p>
-          <CheckoutButton enabled={checkout} label="Assinar mensal" />
+          <CheckoutButton billing="monthly" mode={mode} label="Assinar mensal" />
         </article>
         <article className="card stack" aria-labelledby="p-annual" style={{ borderColor: "var(--c-accent)", borderWidth: 2 }}>
           <div className="card__head" style={{ marginBottom: 0 }}>
@@ -35,7 +38,7 @@ export default function PlansPage() {
             {PLUS_PRICES.annual.period} · equivale a {formatBRL(PLUS_PRICES.annual.monthlyEquivalent)}/mês
           </p>
           <p className="small" style={{ margin: 0 }}>Mesma cota do mensal: 30 leituras por mês (não acumula 360 de uma vez).</p>
-          <CheckoutButton enabled={checkout} label="Assinar anual" />
+          <CheckoutButton billing="annual" mode={mode} label="Assinar anual" />
         </article>
       </div>
 
@@ -56,15 +59,5 @@ export default function PlansPage() {
         Ao cancelar, o acesso Plus continua até o fim do período pago. Se voltar ao Free, seus jogos são preservados: você pode consultar, conferir, excluir e exportar seus dados, mas não incluir novos acima de 5.
       </p>
     </div>
-  );
-}
-
-function CheckoutButton({ enabled, label }: { enabled: boolean; label: string }) {
-  if (enabled) return <button type="button" className="btn btn--primary">{label}</button>;
-  return (
-    <>
-      <button type="button" className="btn btn--primary" aria-disabled="true" aria-describedby="checkout-off">{label}</button>
-      <p id="checkout-off" className="small muted" style={{ margin: 0 }}>Assinatura indisponível neste ambiente de desenvolvimento.</p>
-    </>
   );
 }

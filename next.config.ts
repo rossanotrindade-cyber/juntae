@@ -10,6 +10,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // forbidden() para o admin: 403 real quando falta papel de equipe.
+  experimental: { authInterrupts: true },
   async headers() {
     return [
       { source: "/(.*)", headers: securityHeaders },

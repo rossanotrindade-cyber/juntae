@@ -98,17 +98,19 @@ test.describe("rotas e navegação", () => {
     await expect(page.getByLabel("Coluna 1:", { exact: false }).first()).toBeVisible();
   });
 
-  test("planos mostram preços e periodicidade corretos, sem checkout ativo", async ({ page }) => {
+  test("planos mostram preços e periodicidade corretos; checkout só simulado em desenvolvimento", async ({ page }) => {
     await page.goto("/planos");
     await expect(page.getByText("R$ 19,90")).toBeVisible();
     await expect(page.getByText("R$ 119,90")).toBeVisible();
     await expect(page.getByText(/equivale a R\$ 9,99\/mês/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Assinar anual" })).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("button", { name: "Assinar anual" })).toBeEnabled();
+    await expect(page.getByText("Pagamento simulado neste ambiente de desenvolvimento. Nenhuma cobrança é feita.").first()).toBeVisible();
   });
 
-  test("bolão sem checkout e com atendimento bloqueado por flag", async ({ page }) => {
+  test("bolão sem checkout; atendimento simulado em desenvolvimento e com cadastro obrigatório", async ({ page }) => {
     await page.goto("/bolao/demo-ms-1");
-    await expect(page.getByRole("button", { name: "Falar com atendente" })).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByText(/R\$/)).toHaveCount(0);
+    await expect(page.getByText("Atendimento simulado neste ambiente de desenvolvimento. Exige cadastro verificado.")).toBeVisible();
     await page.goto("/chat/demo-ms-1");
     await expect(page.getByText("Cadastro necessário")).toBeVisible();
   });

@@ -46,6 +46,19 @@ export class ScanQuota {
     return { ok: true, reservation, replay: false, used: used + 1, limit };
   }
 
+  /** Leituras concluídas no período (todas as contas), para custos. */
+  completedInPeriod(period = periodOf(new Date(this.clock()))): number {
+    let n = 0;
+    for (const r of this.byKey.values()) if (r.period === period && r.state === "completed") n++;
+    return n;
+  }
+
+  completedFor(userId: string): number {
+    let n = 0;
+    for (const r of this.byKey.values()) if (r.userId === userId && r.state === "completed") n++;
+    return n;
+  }
+
   complete(r: Reservation) { if (r.state === "reserved") r.state = "completed"; }
   cancel(r: Reservation) { if (r.state === "reserved") r.state = "cancelled"; }
 }
