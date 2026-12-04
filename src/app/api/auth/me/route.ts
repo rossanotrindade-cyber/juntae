@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { authService } from "@/server/auth/service";
 import { maskPhone } from "@/server/auth/phone";
+import { maybeBootstrapAdmin } from "@/server/admin/bootstrap";
 import { clearSessionCookie, json, sessionToken, setSessionCookie } from "@/server/http";
 
 /** Sessão atual. Rotaciona o token quando necessário (sem pedir código). */
@@ -12,6 +13,7 @@ export async function GET(req: NextRequest) {
     return res;
   }
   const p = r.profile;
+  await maybeBootstrapAdmin(p); // sessão aberta antes da variável existir também vira admin
   const res = json({
     authenticated: true,
     user: { name: p.name, phone: maskPhone(p.phoneE164), plan: p.plan, marketing: p.marketingConsent.granted, termsVersion: p.termsVersion },
