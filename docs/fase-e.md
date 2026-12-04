@@ -43,5 +43,8 @@ POSTGRES_URL=postgres://postgres@localhost:54329/juntae_e2e npm run test:e2e    
 ## Parte 2 — conta do titular (sem gates externos)
 Ver [conta.md](conta.md): exportar, corrigir, consentimento e excluir (LGPD); aparelhos conectados; troca de número; recuperação de acesso com aprovação da equipe. Migration `20261204000500_fase_e_conta.sql`. Evidências em `/mnt/project-files/juntae/fase-e/`.
 
+## Parte 3 — avisos no aparelho e cabeçalhos de segurança
+Ver [push.md](push.md) e [seguranca.md](seguranca.md): Web Push real com chaves VAPID próprias (geradas no admin, coladas na Vercel pelo proprietário), aviso de teste para homologação, CSP e HSTS.
+
 ## Próximas partes (dependem de gates externos)
 Ver [lancamento.md](lancamento.md): Perfect Pay (assinatura real), Twilio Verify (código por WhatsApp), OCR real, permissão da fonte de resultados, revisão jurídica, INPI e domínio.

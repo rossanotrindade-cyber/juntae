@@ -17,6 +17,8 @@ Regra da Fase E: cada integração real só é ligada depois que o seu gate esti
 | Definir `BOOTSTRAP_ADMIN_PHONES` (telefone do proprietário) na Vercel para virar admin | Rossano | Pendente |
 | Definir `AUTH_SECRET` e `BILLING_WEBHOOK_SECRET` próprios antes de produção | Rossano | Pendente (hoje: derivado do segredo JWT / mock) |
 | Direitos do titular (exportar, corrigir, excluir), aparelhos, troca de número e recuperação de acesso | Claude | ✅ Feito (Fase E parte 2, `docs/conta.md`) |
+| Web Push real (VAPID) e cabeçalhos CSP/HSTS | Claude | ✅ Feito (Fase E parte 3, `docs/push.md`) |
+| Gerar chaves VAPID no admin e colar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` na Vercel | Rossano | Pendente |
 | Validar no preview: instalação PWA e push em iOS Safari e Android Chrome reais | Rossano (aparelhos) + Claude (roteiro) | Pendente |
 
 ## 2. Gates externos (cada um libera só a sua integração)

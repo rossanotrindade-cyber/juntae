@@ -3,13 +3,20 @@ import { notifications, settingsStore } from "@/server/context";
 import { MODALITY_IDS, type ModalityId } from "@/domain/modalities";
 import { json, readJson, sameOrigin } from "@/server/http";
 import { requireUser } from "@/server/session";
+import { pushConfig } from "@/server/push/webpush";
 
-/** Preferências de notificação de resultados (opt-in) e caixa de entrada simulada. */
+/** Preferências de notificação de resultados (opt-in), caixa de entrada e chave pública de push. */
 export async function GET(req: NextRequest) {
   const u = await requireUser(req);
   if (!u.ok) return u.response;
   const svc = notifications();
-  return u.finish(json({ prefs: await svc.getPrefs(u.profile.id), outbox: await svc.outbox(u.profile.id), delivery: "simulada", available: (await settingsStore().get()).adjustable.resultNotifications }));
+  const cfg = pushConfig();
+  return u.finish(json({
+    prefs: await svc.getPrefs(u.profile.id), outbox: await svc.outbox(u.profile.id),
+    delivery: cfg ? "webpush" : "simulada", pushPublicKey: cfg?.publicKey ?? null,
+    devices: (await svc.subscriptionsOf(u.profile.id)).length,
+    available: (await settingsStore().get()).adjustable.resultNotifications,
+  }));
 }
 
 export async function POST(req: NextRequest) {
