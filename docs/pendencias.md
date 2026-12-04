@@ -1,0 +1,27 @@
+# Pendências, gates e itens a confirmar
+
+> **Posicionamento:** o Juntaê é um app de **análises, estatísticas e organização** de resultados de loterias. Ele **não realiza, não intermedeia e não vende apostas**, nem recebe valores de jogos. Os gates abaixo não mudam isso: existem porque fornecedores e a fonte de dados tratam o tema "loterias" com regras próprias, e precisamos de autorização documentada que descreva o produto como ele é.
+
+## Gates externos (bloqueiam só a integração afetada)
+
+| Gate | Afeta | Situação |
+|---|---|---|
+| Busca INPI e domínio para "Juntaê" | Publicação comercial | Não iniciado (nome aprovado só como nome de trabalho) |
+| Revisão jurídica: posicionamento como app de análises, atendimento do Bolão do Dia, dados, 18+ | Módulo comercial do Bolão, termos, privacidade | Não iniciado — flag `bolaoCommercial` desligada |
+| Permissão documentada de uso da fonte oficial (loterias.caixa.gov.br) | Ingestão real de resultados | Não iniciado — só fixtures fictícias |
+| Autorização escrita Perfect Pay para a **assinatura do app** (descrevendo o produto como app de análises que não realiza apostas, mencionando o atendimento do Bolão) | Checkout e webhook reais | Não iniciado — flag `realCheckout` desligada |
+| Aprovação de política do provedor de OTP por WhatsApp (Twilio Verify recomendado) | Cadastro real | Não iniciado — flag `realOtp` desligada |
+| Testes com comprovantes reais autorizados | OCR real | Não iniciado — flag `realOcr` desligada |
+| Validação de push e instalação em aparelhos reais (iOS Safari, Android Chrome) | Notificações, onboarding de instalação | Testado só em emulação |
+
+## Itens técnicos a confirmar na fonte oficial (antes da Fase B)
+
+- Faixas de aposta (mínimo/máximo de números por modalidade), preços e faixas de premiação vigentes. As fixtures usam apenas a **estrutura do sorteio**; os nomes de faixa são aproximados.
+- Lista oficial de times da Timemania (as fixtures usam "Clube Fictício nº N").
+- Dias e horários de sorteio por modalidade (as datas das fixtures são espaçadas artificialmente).
+- Regras de Teimosinha e de concursos especiais.
+
+## Decisões pendentes do proprietário
+
+- Hospedagem do ambiente de preview (Vercel) e criação dos projetos Supabase dev/staging/prod.
+- Texto final de termos e política de privacidade.
