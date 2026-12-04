@@ -60,8 +60,11 @@ npm run test:e2e
 
 ## Riscos
 
+> O Juntaê é um app de **análises, estatísticas e organização**: não realiza, não intermedeia e não vende apostas. Os riscos abaixo são de terceiros (fonte de dados, fornecedores, plataformas), não do modelo do produto.
+
+
 - **Fonte de resultados:** sem permissão documentada e mecanismo oficial, a Fase B fica restrita a fixtures. É o maior risco de cronograma.
-- **Perfect Pay:** os termos do fornecedor restringem loterias/jogos; uma negativa exige nova escolha de meio de pagamento.
+- **Perfect Pay:** o Juntaê é um app de análises e estatísticas e não realiza apostas, mas os termos do fornecedor citam loterias/jogos. Por isso é preciso a autorização escrita descrevendo o produto como ele é; se ainda assim houver negativa, escolhemos outro meio de pagamento para a assinatura.
 - **iOS:** instalação e push em PWA têm limitações de plataforma; o guia orienta, mas a experiência depende do Safari.
 - **Next.js 16 + TypeScript 7** são versões recentes; build e testes passaram, mas convém fixar versões no CI.
 

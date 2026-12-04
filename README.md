@@ -1,8 +1,8 @@
 # Juntaê
 
-> **Tudo em um só lugar.** PWA brasileiro, mobile-first, para organizar resultados, comprovantes e jogos de loterias, com análises históricas descritivas e atendimento humano para o Bolão do Dia. Uso exclusivo para maiores de 18 anos.
+> **Tudo em um só lugar.** PWA brasileiro, mobile-first, de **análises, estatísticas e organização** de resultados de loterias: resultados, comprovantes e jogos do usuário, com análises históricas descritivas e atendimento humano para o Bolão do Dia. Uso exclusivo para maiores de 18 anos.
 
-⚠️ **Ambiente de desenvolvimento.** Todos os concursos, números, datas e valores exibidos são **fictícios** e rotulados como tal. O Juntaê não é a Caixa, não vende apostas nem cotas, e não promete ganhos.
+⚠️ **Ambiente de desenvolvimento.** Todos os concursos, números, datas e valores exibidos são **fictícios** e rotulados como tal. O Juntaê não é a Caixa, não realiza nem intermedeia apostas, não vende cotas e não promete ganhos.
 
 ## Status
 
