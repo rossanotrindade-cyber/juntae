@@ -12,7 +12,7 @@ export const MAIN_NAV: NavItem[] = [
   { href: "/jogos", label: "Jogos", icon: "games", match: ["/jogos"] },
   { href: "/analises", label: "Análises", icon: "analytics", match: ["/analises"] },
   { href: "/bolao", label: "Bolão", icon: "pool", match: ["/bolao", "/chat"] },
-  { href: "/perfil", label: "Perfil", icon: "profile", match: ["/perfil", "/planos", "/assinatura", "/privacidade", "/instalar"] },
+  { href: "/perfil", label: "Perfil", icon: "profile", match: ["/perfil", "/planos", "/assinatura", "/privacidade", "/instalar", "/entrar", "/termos"] },
 ];
 
 export function isNavActive(item: NavItem, pathname: string): boolean {

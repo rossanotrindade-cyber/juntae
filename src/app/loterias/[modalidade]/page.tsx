@@ -50,7 +50,7 @@ export default async function ModalityPage({ params }: { params: Promise<Params>
           { id: "resultados", label: "Resultados", content: <ResultsPanel modality={modality} latest={latest} history={history} /> },
           { id: "estatisticas", label: "Estatísticas", content: <StatsPanel modality={modality} history={history} /> },
           { id: "gerador", label: "Gerador", content: <StateView kind="empty" title="Gerador em construção" text="O gerador aleatório (Free) e com filtros (Plus) chegam na Fase C." /> },
-          { id: "meus-jogos", label: "Meus jogos", content: <StateView kind="empty" title="Nenhum jogo desta modalidade" text="Seus jogos cadastrados aparecerão aqui." action={<Link className="btn btn--outline" href="/jogos/novo">Cadastrar jogo</Link>} /> },
+          { id: "meus-jogos", label: "Meus jogos", content: <StateView kind="empty" title="Nenhum jogo desta modalidade" text="Seus jogos cadastrados aparecerão aqui." action={<Link className="btn btn--primary" href={`/jogos/conferir?modalidade=${modality.id}`}>Conferir um jogo</Link>} /> },
         ]}
       />
     </div>

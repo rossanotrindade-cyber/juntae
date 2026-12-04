@@ -15,6 +15,7 @@ export default function GamesPage() {
       <PageHeader title="Meus jogos" subtitle="Cadastre, fotografe e acompanhe a conferência dos seus jogos." />
       <div className="row">
         <Link href="/jogos/novo" className="btn btn--primary">Cadastrar jogo</Link>
+        <Link href="/jogos/conferir" className="btn btn--outline">Conferir jogo</Link>
         <Link href="/jogos/scanner" className="btn btn--outline">Ler comprovante</Link>
         <Link href="/jogos/premios" className="btn btn--ghost">Histórico de prêmios</Link>
       </div>

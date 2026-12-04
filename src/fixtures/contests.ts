@@ -7,10 +7,12 @@
 import type { MatchResult, SegmentValue } from "@/domain/draw";
 import { MODALITIES, MODALITY_IDS, type ModalityId, type SegmentSpec } from "@/domain/modalities";
 import { mulberry32, pickDistinct, seedFrom } from "./rng";
+import { BET_RULES } from "@/domain/bet-rules";
 
 export type ContestStatus = "published" | "provisional" | "awaiting-prizes";
 
 export interface PrizeTier {
+  tierId: string;
   tier: string;
   winners: number;
   /** Valor por ganhador em BRL. 0 com winners 0 = acumulou nesta faixa. */
@@ -36,19 +38,10 @@ export const FIXTURE_REFERENCE_DATE = "2026-12-03";
 export const FIXTURE_FETCHED_AT = "2026-12-03T21:40:00-03:00";
 export const CONTESTS_PER_MODALITY = 30;
 
-const PRIZE_TIERS: Record<ModalityId, string[]> = {
-  "mega-sena": ["6 acertos", "5 acertos", "4 acertos"],
-  lotofacil: ["15 acertos", "14 acertos", "13 acertos", "12 acertos", "11 acertos"],
-  quina: ["5 acertos", "4 acertos", "3 acertos", "2 acertos"],
-  lotomania: ["20 acertos", "19 acertos", "18 acertos", "17 acertos", "16 acertos", "15 acertos", "0 acertos"],
-  timemania: ["7 acertos", "6 acertos", "5 acertos", "4 acertos", "3 acertos", "Time do Coração"],
-  "dupla-sena": ["1º sorteio — 6 acertos", "1º sorteio — 5 acertos", "2º sorteio — 6 acertos", "2º sorteio — 5 acertos"],
-  federal: ["1º prêmio", "2º prêmio", "3º prêmio", "4º prêmio", "5º prêmio"],
-  loteca: ["14 acertos", "13 acertos"],
-  "dia-de-sorte": ["7 acertos", "6 acertos", "5 acertos", "4 acertos", "Mês de Sorte"],
-  "super-sete": ["7 colunas", "6 colunas", "5 colunas", "4 colunas", "3 colunas"],
-  "mais-milionaria": ["6 + 2 trevos", "6 + 1 ou 0 trevo", "5 + 2 trevos", "5 + 1 ou 0 trevo", "4 + 2 trevos"],
-};
+/** Faixas vêm das regras de aposta (fonte única); valores são fictícios. */
+const PRIZE_TIERS: Record<ModalityId, { id: string; label: string }[]> = Object.fromEntries(
+  MODALITY_IDS.map((id) => [id, BET_RULES[id].tiers]),
+) as Record<ModalityId, { id: string; label: string }[]>;
 
 /** Intervalo fictício entre concursos (dias) — apenas para espaçar as datas de demonstração. */
 const DAYS_BETWEEN: Record<ModalityId, number> = {
@@ -103,12 +96,12 @@ function buildSegment(spec: SegmentSpec, rand: () => number): SegmentValue {
 function buildPrizes(modality: ModalityId, rand: () => number): { prizes: PrizeTier[]; accumulated: boolean } {
   const tiers = PRIZE_TIERS[modality];
   const accumulated = modality !== "federal" && rand() < 0.6;
-  const prizes = tiers.map((tier, i) => {
-    if (i === 0 && accumulated) return { tier, winners: 0, amountEach: 0 };
+  const prizes = tiers.map(({ id: tierId, label: tier }, i) => {
+    if (i === 0 && accumulated) return { tierId, tier, winners: 0, amountEach: 0 };
     const scale = 10 ** Math.max(1, 6 - i);
     const winners = i === 0 ? 1 + Math.floor(rand() * 2) : Math.floor(rand() * 40 * (i + 1) ** 2) + 1;
     const amountEach = Math.round((scale * (1 + rand() * 8)) / winners * 100) / 100;
-    return { tier, winners, amountEach: Math.max(amountEach, 5) };
+    return { tierId, tier, winners, amountEach: Math.max(amountEach, 5) };
   });
   return { prizes, accumulated };
 }

@@ -14,7 +14,9 @@
 | Testes com comprovantes reais autorizados | OCR real | Não iniciado — flag `realOcr` desligada |
 | Validação de push e instalação em aparelhos reais (iOS Safari, Android Chrome) | Notificações, onboarding de instalação | Testado só em emulação |
 
-## Itens técnicos a confirmar na fonte oficial (antes da Fase B)
+## Itens técnicos a confirmar na fonte oficial
+
+Detalhe por modalidade em [regras-modalidades.md](regras-modalidades.md).
 
 - Faixas de aposta (mínimo/máximo de números por modalidade), preços e faixas de premiação vigentes. As fixtures usam apenas a **estrutura do sorteio**; os nomes de faixa são aproximados.
 - Lista oficial de times da Timemania (as fixtures usam "Clube Fictício nº N").
