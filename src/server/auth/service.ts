@@ -62,6 +62,8 @@ export class AuthService {
   private tickets = new Map<string, { phone: string; expiresAt: number }>();
   private sessions = new Map<string, SessionRecord>(); // por tokenHash
   private seq = 0;
+  /** Contador de envios de código (custos operacionais). */
+  otpSent = 0;
 
   constructor(
     readonly delivery: OtpDelivery = new MockOtpDelivery(),
@@ -89,6 +91,7 @@ export class AuthService {
       return fail("rate_limited", "Muitas tentativas. Tente novamente mais tarde", 429);
     }
     const code = randomCode(AUTH_POLICY.otp.length);
+    this.otpSent++;
     await this.delivery.send(phone.e164, code);
     this.otps.set(phone.e164, { codeHash: hmac(`otp:${phone.e164}:${code}`), expiresAt: now + AUTH_POLICY.otp.ttlMs, attempts: 0, sentAt: now });
     this.sends.get(`phone:${phone.e164}`)!.push(now);
@@ -193,6 +196,16 @@ export class AuthService {
     return { ok: true, profile };
   }
 
+  /** Validação SEM efeitos colaterais (sem rotação nem revogação), para páginas renderizadas no servidor. */
+  peek(token: string | undefined): Profile | null {
+    if (!token) return null;
+    const rec = this.sessions.get(hmac(`session:${token}`));
+    const now = this.clock();
+    if (!rec || rec.revokedAt || rec.rotatedAt) return null;
+    if (now - rec.lastUsedAt > AUTH_POLICY.session.idleTtlMs || now - rec.familyCreatedAt > AUTH_POLICY.session.absoluteTtlMs) return null;
+    return this.profiles.get(rec.userId) ?? null;
+  }
+
   logout(token: string | undefined) {
     if (!token) return;
     const rec = this.sessions.get(hmac(`session:${token}`));
@@ -209,6 +222,9 @@ export class AuthService {
     const p = this.profiles.get(userId);
     if (p) p.plan = plan;
   }
+
+  /** Revoga todas as sessões de todas as famílias do usuário (ação administrativa auditada). */
+  revokeAllSessions(userId: string) { this.logoutAll(userId); }
 
   activeSessions(userId: string) {
     return [...this.sessions.values()].filter((s) => s.userId === userId && !s.revokedAt && !s.rotatedAt).length;

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PlusViewTracker } from "./Analytics";
 
 /** Prévia demonstrativa rotulada de ferramenta Plus: explica o valor antes do CTA (§3). */
 export function PlusPreview({ title, description, children }: { title: string; description: string; children?: React.ReactNode }) {
@@ -13,6 +14,7 @@ export function PlusPreview({ title, description, children }: { title: string; d
       </div>
       <p className="muted small">{description}</p>
       {children}
+      <PlusViewTracker feature={slug(title).slice(0, 40)} />
       <p className="small muted">Estatística descritiva do passado. Não indica nem aumenta a chance de resultados futuros.</p>
       <Link href="/planos" className="btn btn--accent">Conhecer o Plus</Link>
     </article>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { POOLS, OPERATING_HOURS } from "@/fixtures/pools";
+import { poolStore } from "@/server/context";
+import { chatMode } from "@/server/chat/availability";
 import { MODALITIES } from "@/domain/modalities";
 import { formatCivilDate } from "@/domain/format";
 import { isEnabled } from "@/domain/feature-flags";
@@ -8,19 +9,27 @@ import { PageHeader } from "@/components/PageHeader";
 import { DemoBanner } from "@/components/DemoBadge";
 import { ModalityAvatar } from "@/components/ContestBits";
 import { AvailabilityBadge } from "./AvailabilityBadge";
+import { settingsStore } from "@/server/context";
+
+const settingsHours = () => settingsStore().settings.operatingHours;
 
 export const metadata: Metadata = { title: "Bolão do Dia" };
+export const dynamic = "force-dynamic";
+
+const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
 export default function PoolsPage() {
   const commercial = isEnabled("bolaoCommercial");
+  const mode = chatMode();
+  const hours = settingsHours();
   return (
     <div className="page">
       <PageHeader title="Bolão do Dia" subtitle="Bolões administrados com atendimento humano. Tire dúvidas com um atendente." />
       <DemoBanner>
-        Vitrine de demonstração. {commercial ? "" : "O atendimento comercial está desativado até a conclusão das autorizações necessárias. "}Nenhuma cota é vendida pelo app.
+        Vitrine de demonstração. {commercial ? "" : mode === "simulado" ? "Atendimento em modo simulado (desenvolvimento). " : "O atendimento comercial está desativado até a conclusão das autorizações necessárias. "}Nenhuma cota é vendida pelo app.
       </DemoBanner>
       <div className="card-grid">
-        {POOLS.map((p) => (
+        {poolStore().list().map((p) => (
           <Link key={p.id} href={`/bolao/${p.id}`} className="card card--link">
             <div className="card__head">
               <div className="mod-title">
@@ -39,11 +48,12 @@ export default function PoolsPage() {
       <section className="card" aria-labelledby="horarios">
         <h2 id="horarios">Horários de atendimento</h2>
         <ul className="list">
-          {OPERATING_HOURS.map((h) => (
-            <li key={h.days} className="list-link"><span>{h.days}</span><span className="muted">{h.hours}</span></li>
-          ))}
+          {WEEKDAYS.map((d, i) => {
+            const w = hours.filter((h) => h.weekday === i);
+            return <li key={d} className="list-link"><span>{d}</span><span className="muted">{w.length ? w.map((h) => `${h.open} às ${h.close}`).join(", ") : "Sem atendimento"}</span></li>;
+          })}
         </ul>
-        <p className="small muted" style={{ margin: 0 }}>Horários fictícios. Fora do horário, informamos a previsão de retorno, sem garantia de prazo.</p>
+        <p className="small muted" style={{ margin: 0 }}>Horário de Brasília. Fora do horário, informamos a previsão de retorno, sem garantia de prazo.</p>
       </section>
     </div>
   );

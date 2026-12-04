@@ -1,0 +1,196 @@
+/**
+ * Dados e ações dos 10 módulos do admin. Cada ação confere a permissão específica e é auditada.
+ * Telefones sempre mascarados; nenhum número de jogo sai daqui.
+ */
+import { MODALITY_LIST, MODALITIES, type ModalityId } from "@/domain/modalities";
+import { CONTESTS, FIXTURE_FETCHED_AT } from "@/fixtures/contests";
+import { AwardLedger, checkGame, type Game } from "@/domain/games";
+import { PLAN_LIMITS, PLUS_PRICES } from "@/domain/plans";
+import { authService } from "@/server/auth/service";
+import { maskPhone } from "@/server/auth/phone";
+import { analytics, auditLog, chatService, gameStore, notifications, poolStore, scanQuota, settingsStore, staffDirectory, subscriptions } from "@/server/context";
+import { SUB_STATUS_LABEL } from "@/server/billing/subscriptions";
+import { STATE_LABEL } from "@/server/chat/service";
+import { can, isStaffRole, MODULE_PERMISSION, ROLE_LABEL, type Permission, type StaffRole } from "./staff";
+import { costReport } from "./costs";
+import type { PoolInput } from "./pools";
+import type { Settings } from "./settings";
+
+export interface AdminCtx { userId: string; role: StaffRole }
+type Out = { status: number; body: unknown };
+const ok = (body: unknown): Out => ({ status: 200, body });
+const err = (status: number, error: string, message?: string): Out => ({ status, body: { error, message } });
+const DAY = 86_400_000;
+
+function period(days: number) { const to = Date.now() + 1; return { from: to - days * DAY, to, days }; }
+
+function resultsStatus() {
+  return MODALITY_LIST.map((m) => {
+    const list = CONTESTS[m.id];
+    const latest = list[list.length - 1]!;
+    return {
+      modality: m.id, name: m.name, latest: latest.number, status: latest.status, lastSync: FIXTURE_FETCHED_AT,
+      pendingPrizes: list.filter((c) => c.status === "awaiting-prizes" || !c.prizes).length,
+      lastRun: "ok" as const, errors: [] as string[], source: "fixture-demo",
+    };
+  });
+}
+
+export function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams): Out {
+  const auth = authService();
+  const users = [...auth.profiles.values()];
+  switch (mod) {
+    case "dashboard": {
+      const p = period(30);
+      return ok({
+        period: p.days, activeUsers: analytics().activeUsers(p.from, p.to), users: users.length,
+        subscribers: users.filter((u) => u.plan === "plus").length,
+        funnel: analytics().funnel(p.from, p.to), support: chatService().stats(),
+        source: { ok: resultsStatus().every((r) => r.lastRun === "ok"), lastSync: FIXTURE_FETCHED_AT, kind: "fixture-demo" },
+      });
+    }
+    case "usuarios": {
+      const term = (q.get("q") ?? "").trim().toLowerCase();
+      const digits = term.replace(/\D/g, "");
+      const list = users.filter((u) => !term || u.name.toLowerCase().includes(term) || (digits.length >= 4 && u.phoneE164.endsWith(digits))).slice(0, 50);
+      return ok({
+        users: list.map((u) => ({
+          id: u.id, name: u.name, phone: maskPhone(u.phoneE164), plan: u.plan, createdAt: u.createdAt,
+          consents: { terms: u.termsVersion, privacy: u.privacyVersion, marketing: u.marketingConsent.granted },
+          staffRole: staffDirectory().roleOf(u.id), sessions: auth.activeSessions(u.id),
+        })),
+        canAct: can(ctx.role, "users.act"),
+      });
+    }
+    case "assinaturas": {
+      const subs = subscriptions();
+      return ok({
+        prices: PLUS_PRICES,
+        subscriptions: [...subs.subscriptions.values()].map((s) => ({ ref: s.ref, user: auth.profiles.get(s.userId)?.name ?? "—", product: s.product, status: s.status, statusLabel: SUB_STATUS_LABEL[s.status], periodEnd: s.periodEnd, needsReview: s.needsReview })),
+        events: [...subs.events.values()].slice(-50).reverse().map((e) => ({ id: e.id, type: e.type, outcome: e.outcome, receivedAt: new Date(e.receivedAt).toISOString() })),
+      });
+    }
+    case "funil": {
+      const days = [7, 30, 90].includes(Number(q.get("dias"))) ? Number(q.get("dias")) : 30;
+      const p = period(days);
+      return ok({ period: days, funnel: analytics().funnel(p.from, p.to), counts: analytics().counts(p.from, p.to), activeUsers: analytics().activeUsers(p.from, p.to) });
+    }
+    case "bolao": return ok({ pools: poolStore().list(true), modalities: MODALITY_LIST.map((m) => ({ id: m.id, name: m.name })) });
+    case "atendimento": {
+      const actor = { userId: ctx.userId, agent: true, supervisor: can(ctx.role, "support.supervise") };
+      return ok({
+        stats: chatService().stats(),
+        queue: chatService().queue(actor).map((c) => ({ id: c.id, userName: c.userName, pool: poolStore().get(c.poolId, true)?.title ?? c.poolId, state: c.state, stateLabel: STATE_LABEL[c.state], mine: c.agentId === ctx.userId, assigned: !!c.agentId, createdAt: new Date(c.createdAt).toISOString(), unread: c.unreadForAgent })),
+        agents: staffDirectory().withPermission("support.queue").map((m) => ({ id: m.userId, name: auth.profiles.get(m.userId)?.name ?? "—", role: ROLE_LABEL[m.role] })),
+        supervisor: actor.supervisor,
+      });
+    }
+    case "resultados": return ok({ modalities: resultsStatus(), canReprocess: can(ctx.role, "results.reprocess"), runs: auditLog().list({ entity: "results" }, 20) });
+    case "custos": return ok({ lines: costReport({ ocr: scanQuota().completedInPeriod(), otp: auth.otpSent, push: 0 }), note: "Valores unitários e orçamentos fictícios até os contratos reais." });
+    case "configuracoes": {
+      const s = settingsStore();
+      return ok({ flags: s.flags(), settings: s.settings, limits: PLAN_LIMITS, audit: auditLog().list({ entity: "settings" }, 20) });
+    }
+    case "permissoes":
+      return ok({
+        staff: staffDirectory().list().map((m) => ({ ...m, name: auth.profiles.get(m.userId)?.name ?? "—", roleLabel: ROLE_LABEL[m.role] })),
+        roles: Object.entries(ROLE_LABEL).map(([id, label]) => ({ id, label })),
+        audit: auditLog().list(undefined, 30),
+      });
+  }
+  return err(404, "not_found");
+}
+
+const need = (ctx: AdminCtx, p: Permission): Out | null => (can(ctx.role, p) ? null : err(403, "forbidden", "Sem permissão para esta ação"));
+
+export function moduleAction(mod: string, ctx: AdminCtx, body: Record<string, unknown>): Out {
+  const audit = (action: string, entity: string, entityId: string, details?: Record<string, unknown>) => auditLog().record({ actor: `user:${ctx.userId}`, action, entity, entityId, details });
+  const action = String(body.action ?? "");
+  switch (`${mod}:${action}`) {
+    case "usuarios:revogar_sessoes": {
+      const denied = need(ctx, "users.act"); if (denied) return denied;
+      const id = String(body.userId ?? "");
+      if (!authService().profiles.has(id)) return err(404, "not_found");
+      authService().revokeAllSessions(id);
+      audit("user.sessions_revoked", "profile", id);
+      return ok({ status: "revoked" });
+    }
+    case "assinaturas:reconciliar": {
+      const denied = need(ctx, "subs.reconcile"); if (denied) return denied;
+      const r = subscriptions().reconcile();
+      audit("subscriptions.reconciled", "subscription", "*", { checked: r.checked });
+      return ok(r);
+    }
+    case "bolao:criar":
+    case "bolao:editar": {
+      const denied = need(ctx, "pools.manage"); if (denied) return denied;
+      const input = body.pool as PoolInput;
+      const r = action === "criar" ? poolStore().create(input) : poolStore().update(String(body.id ?? ""), input);
+      if (!r.ok) return { status: 422, body: { error: "invalid_pool", errors: r.errors } };
+      audit(`pool.${action === "criar" ? "created" : "updated"}`, "pool", r.pool.id);
+      return ok({ pool: r.pool });
+    }
+    case "bolao:publicar":
+    case "bolao:despublicar": {
+      const denied = need(ctx, "pools.manage"); if (denied) return denied;
+      const id = String(body.id ?? "");
+      if (!poolStore().setPublished(id, action === "publicar")) return err(404, "not_found");
+      audit(`pool.${action === "publicar" ? "published" : "unpublished"}`, "pool", id);
+      return ok({ status: action });
+    }
+    case "resultados:reprocessar": {
+      const denied = need(ctx, "results.reprocess"); if (denied) return denied;
+      const modality = String(body.modality ?? "") as ModalityId;
+      if (!MODALITIES[modality]) return err(400, "invalid_request");
+      const ledger = new AwardLedger();
+      let checked = 0, added = 0;
+      for (const userId of new Set([...authService().profiles.keys()])) {
+        for (const g of gameStore().list(userId).map((x) => x.game).filter((x): x is Game => !!x && x.modality === modality)) {
+          for (const c of checkGame(g, (n) => CONTESTS[modality].find((k) => k.number === n))) { added += ledger.apply(c).added; checked++; }
+        }
+      }
+      audit("results.reprocessed", "results", modality, { checked, awards: added });
+      return ok({ checked, awards: added });
+    }
+    case "resultados:notificar": {
+      const denied = need(ctx, "results.reprocess"); if (denied) return denied;
+      if (!settingsStore().settings.adjustable.resultNotifications) return err(409, "disabled", "Notificações desligadas nas configurações");
+      const modality = String(body.modality ?? "") as ModalityId;
+      if (!MODALITIES[modality]) return err(400, "invalid_request");
+      const list = CONTESTS[modality];
+      const latest = [...list].reverse().find((c) => c.status === "published" || c.status === "awaiting-prizes");
+      if (!latest) return err(409, "nothing_published");
+      const sent = notifications().notifyPublished(modality, MODALITIES[modality].name, latest.number);
+      audit("results.notified", "results", modality, { contest: latest.number, sent });
+      return ok({ contest: latest.number, sent });
+    }
+    case "configuracoes:salvar": {
+      const denied = need(ctx, "settings.manage"); if (denied) return denied;
+      const r = settingsStore().update(body.settings as Partial<Settings>);
+      if (!r.ok) return err(422, "invalid_settings", r.error);
+      audit("settings.updated", "settings", "geral", { keys: Object.keys((body.settings as object) ?? {}) });
+      return ok({ settings: settingsStore().settings });
+    }
+    case "permissoes:conceder": {
+      const denied = need(ctx, "staff.manage"); if (denied) return denied;
+      const userId = String(body.userId ?? "");
+      if (!isStaffRole(body.role) || !authService().profiles.has(userId)) return err(400, "invalid_request");
+      staffDirectory().grant(userId, body.role, ctx.userId);
+      audit("staff.granted", "staff", userId, { role: body.role });
+      return ok({ status: "granted" });
+    }
+    case "permissoes:revogar": {
+      const denied = need(ctx, "staff.manage"); if (denied) return denied;
+      const userId = String(body.userId ?? "");
+      if (userId === ctx.userId) return err(409, "self_revoke", "Você não pode remover o próprio acesso");
+      if (!staffDirectory().revoke(userId)) return err(404, "not_found");
+      audit("staff.revoked", "staff", userId);
+      return ok({ status: "revoked" });
+    }
+  }
+  return err(400, "invalid_action");
+}
+
+export function allowedModules(role: StaffRole) {
+  return Object.entries(MODULE_PERMISSION).filter(([, p]) => can(role, p)).map(([slug]) => slug);
+}
