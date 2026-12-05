@@ -7,12 +7,13 @@ import { MODALITIES } from "@/domain/modalities";
 import { isEnabled } from "@/domain/feature-flags";
 import { auditLog, notifications, resultsRepo, settingsStore } from "../context";
 import { deliver, pushSender } from "../push/webpush";
-import { fetchCaixa, type CaixaFetcher } from "./caixa";
+import type { CaixaFetcher } from "./caixa";
+import { fetchResultados } from "./espelho";
 import { syncResults, type SyncOptions } from "./sync";
 
 export async function runResultsSync(actor: string, opts: SyncOptions & { fetcher?: CaixaFetcher } = {}) {
   if (!isEnabled("realResults")) return { skipped: true as const };
-  const report = await syncResults(resultsRepo(), opts.fetcher ?? fetchCaixa, opts);
+  const report = await syncResults(resultsRepo(), opts.fetcher ?? fetchResultados, opts);
   let notified = 0;
   if (report.published.length && (await settingsStore().get()).adjustable.resultNotifications) {
     for (const c of report.published) {

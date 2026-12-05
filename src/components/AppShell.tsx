@@ -13,13 +13,13 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
       <nav className="side-nav" aria-label="Navegação principal">
         <Brand />
         <NavLinks />
-        <p className="side-nav__footer">{real ? "Resultados: informação pública da Caixa · demais conteúdos em testes" : "Ambiente de desenvolvimento · dados fictícios"}</p>
+        <p className="side-nav__footer">{real ? "Resultados oficiais da Caixa (via API pública) · demais conteúdos em testes" : "Ambiente de desenvolvimento · dados fictícios"}</p>
       </nav>
       <div>
         <OfflineIndicator />
         <header className="topbar">
           <Brand showTagline={false} />
-          {real ? <DemoBadge label="Em testes" title="App em fase de testes. Os resultados vêm da informação pública da Caixa; outros conteúdos podem ser de demonstração." /> : <DemoBadge />}
+          {real ? <DemoBadge label="Em testes" title="App em fase de testes. Os resultados oficiais da Caixa chegam por uma API pública; outros conteúdos podem ser de demonstração." /> : <DemoBadge />}
         </header>
         <main id="conteudo" className="shell__main" tabIndex={-1}>
           {children}

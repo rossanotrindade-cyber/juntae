@@ -24,5 +24,5 @@ export async function GET(req: NextRequest) {
     if (last && Date.now() - Date.parse(last.startedAt) < MIN_INTERVAL_MS) return json({ error: "too_soon" }, 429);
   }
   const r = await runResultsSync("system:cron");
-  return json(r.skipped ? { skipped: true } : { counts: r.counts, published: r.published, notified: r.notified, errors: r.errors.length });
+  return json(r.skipped ? { skipped: true } : { counts: r.counts, published: r.published, notified: r.notified, errors: r.errors.length, problems: r.errors.slice(0, 11).map((e) => `${e.modality}: ${e.message}`) });
 }

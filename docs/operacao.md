@@ -33,12 +33,12 @@
 - **Contrato neutro e interno.** Campos, autenticação e eventos reais da Perfect Pay só serão mapeados após a autorização escrita (gate da Fase E).
 
 ## Resultados reais
-- **Fonte:** informação pública do portal de loterias da Caixa (`servicebus2.caixa.gov.br/portaldeloterias/api/<modalidade>`), a mesma que alimenta loterias.caixa.gov.br. Fonte não documentada: o formato pode mudar sem aviso, por isso tudo é validado antes de aparecer.
+- **Fonte:** resultados oficiais da Caixa pela [loteriascaixa-api](https://loteriascaixa-api.herokuapp.com/api) (`src/server/results/espelho.ts`), API pública e gratuita que republica os dados da Caixa. A Caixa (`servicebus2.caixa.gov.br`) responde HTTP 403 do firewall Azion para servidores de nuvem, mesmo em São Paulo (testado em 05/12/2026), e o app não se disfarça de navegador. Decisão do proprietário: usar a API pública. A Loteca não existe nessa API: para ela o app tenta a Caixa uma vez. Tudo é convertido e validado antes de aparecer.
 - **Quando busca:** a cada hora, no minuto 5 (Vercel Cron em `vercel.json`). Cada execução pega o último concurso de cada modalidade, completa até 5 concursos do histórico recente (até 30) e volta aos recentes que ainda estavam sem rateio.
 - **Buscar na hora:** Admin > Resultados > "Buscar resultados agora". O registro fica na auditoria (`results.synced`) e em `ingestion_runs`.
 - **Proteção da rota:** com `CRON_SECRET` (32+ caracteres) definido na Vercel, só a própria Vercel dispara a busca. Sem ele, a rota funciona mas recusa nova execução antes de 10 minutos da anterior. O quadro "Prontidão do ambiente" mostra a situação e gera o valor no navegador.
 - **Conflitos:** se a fonte mudar os números de um concurso já guardado, o app mantém o anterior e registra o conflito no card de Resultados para a equipe revisar.
-- **Limitações conhecidas (05/12/2026):** Super Sete devolve erro na fonte (fica com dados fictícios até voltar); Timemania traz só o nome do time do coração, guardado como veio; bilhetes da Federal chegam com um zero à esquerda, que é removido.
+- **Limitações conhecidas (05/12/2026):** Loteca segue com dados fictícios (a API pública não tem e a Caixa bloqueia); Timemania traz só o nome do time do coração, guardado como veio; bilhetes da Federal chegam com um zero à esquerda, que é removido.
 
 ## Notificações de resultado
 

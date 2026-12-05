@@ -108,12 +108,22 @@ export function parseCaixa(modality: ModalityId, j: CaixaJson): RawResult {
 export type CaixaFetcher = (modality: ModalityId, contest?: number) => Promise<CaixaJson>;
 
 /** Busca o JSON público (último concurso ou um número específico). */
-export const fetchCaixa: CaixaFetcher = (modality, contest) =>
-  withRetry(async (signal) => {
-    const url = `${CAIXA_BASE}/${CAIXA_SLUG[modality]}${contest ? `/${contest}` : ""}`;
-    const res = await fetch(url, { signal, headers: { accept: "application/json", "user-agent": "Mozilla/5.0 (compatible; JuntaeResultados/1.0)" }, cache: "no-store" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const j = (await res.json()) as CaixaJson & { ExceptionMessage?: string };
-    if (j.ExceptionMessage || typeof j.numero !== "number") throw new Error("resposta sem concurso");
-    return j;
-  }, { retries: 2, baseMs: 800, maxMs: 4000, timeoutMs: 10_000 });
+function caixaFetcher(retries: number): CaixaFetcher {
+  return (modality, contest) =>
+    withRetry(async (signal) => {
+      const url = `${CAIXA_BASE}/${CAIXA_SLUG[modality]}${contest ? `/${contest}` : ""}`;
+      const res = await fetch(url, { signal, headers: { accept: "application/json", "user-agent": "JuntaeResultados/1.0" }, cache: "no-store" });
+      if (!res.ok) {
+        // Ajuda a diagnosticar bloqueios (ex.: firewall da fonte): servidor que respondeu e início do texto.
+        const hint = (await res.text().catch(() => "")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+        throw new Error(`HTTP ${res.status}${res.headers.get("server") ? ` ${res.headers.get("server")}` : ""}${hint ? `: ${hint}` : ""}`);
+      }
+      const j = (await res.json()) as CaixaJson & { ExceptionMessage?: string };
+      if (j.ExceptionMessage || typeof j.numero !== "number") throw new Error("resposta sem concurso");
+      return j;
+    }, { retries, baseMs: 800, maxMs: 4000, timeoutMs: 10_000 });
+}
+
+export const fetchCaixa = caixaFetcher(2);
+/** Uma única tentativa: a Caixa costuma recusar servidores de nuvem, não adianta insistir. */
+export const fetchCaixaOnce = caixaFetcher(0);
