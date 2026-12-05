@@ -8,7 +8,7 @@
 |---|---|---|
 | Domínio para "Juntaê" | Publicação comercial | Não iniciado. Busca no INPI descartada pelo proprietário (05/12/2026) |
 | Revisão jurídica: posicionamento como app de análises, atendimento do Bolão do Dia, dados, 18+ | Módulo comercial do Bolão, termos, privacidade | Não iniciado — flag `bolaoCommercial` desligada |
-| Fonte de resultados | Ingestão real | **Em operação** com a informação pública da Caixa (decisão do proprietário, 05/12/2026, sem pedido de autorização). Super Sete fora do ar na fonte (HTTP 500) em 05/12: segue com dados fictícios até voltar. Revisão jurídica fica para depois |
+| Fonte de resultados | Ingestão real | **Em operação** com os resultados oficiais da Caixa pela loteriascaixa-api, API pública (decisão do proprietário, 05/12/2026, sem pedido de autorização; a Caixa bloqueia servidores de nuvem). Loteca segue com dados fictícios: a API não tem. Revisão jurídica fica para depois |
 | Autorização escrita Perfect Pay para a **assinatura do app** (descrevendo o produto como app de análises que não realiza apostas, mencionando o atendimento do Bolão) | Checkout e webhook reais | Não iniciado — flag `realCheckout` desligada |
 | Aprovação de política do provedor de OTP por WhatsApp (Twilio Verify recomendado) | Cadastro real | Não iniciado — flag `realOtp` desligada |
 | Testes com comprovantes reais autorizados | OCR real | Não iniciado — flag `realOcr` desligada |

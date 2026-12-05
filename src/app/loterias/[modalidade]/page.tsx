@@ -45,9 +45,9 @@ export default async function ModalityPage({ params }: { params: Promise<Params>
           <FavoriteToggle id={modality.id} />
         </div>
         <p>{modality.summary}</p>
-        <LastUpdated iso={fetchedAtOf(history.slice(0, 1))} source={latest.demo ? undefined : "Caixa (informação pública)"} />
+        <LastUpdated iso={fetchedAtOf(history.slice(0, 1))} source={latest.demo ? undefined : "Caixa (via API pública)"} />
       </header>
-      {latest.demo ? <DemoBanner /> : <p className="small muted" style={{ margin: 0 }}>Fonte: informação pública da Caixa (loterias.caixa.gov.br). Confira sempre na fonte oficial.</p>}
+      {latest.demo ? <DemoBanner /> : <p className="small muted" style={{ margin: 0 }}>Fonte: resultados oficiais da Caixa, obtidos pela loteriascaixa-api (API pública). Confira sempre em loterias.caixa.gov.br.</p>}
       <Tabs
         label={`Seções de ${modality.name}`}
         tabs={[

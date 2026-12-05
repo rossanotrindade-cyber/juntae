@@ -24,10 +24,10 @@ export default async function HomePage() {
       <OnboardingGate />
       <header className="page-header">
         <h1>Resultados</h1>
-        <LastUpdated iso={fetchedAtOf(latest)} source={anyDemo ? (latest.every((c) => c.demo) ? undefined : "Caixa (informação pública) e base fictícia") : "Caixa (informação pública)"} />
+        <LastUpdated iso={fetchedAtOf(latest)} source={anyDemo ? (latest.every((c) => c.demo) ? undefined : "Caixa (via API pública) e base fictícia") : "Caixa (via API pública)"} />
       </header>
       {anyDemo && (latest.every((c) => c.demo) ? <DemoBanner /> : (
-        <DemoBanner>{`Resultados reais da Caixa (informação pública). Ainda com dados fictícios, porque a fonte não respondeu: ${latest.filter((c) => c.demo).map((c) => MODALITIES[c.modality].name).join(", ")}.`}</DemoBanner>
+        <DemoBanner>{`Resultados reais da Caixa. Ainda com dados fictícios, porque a fonte não tem ou não respondeu: ${latest.filter((c) => c.demo).map((c) => MODALITIES[c.modality].name).join(", ")}.`}</DemoBanner>
       ))}
 
       <section className="section" aria-labelledby="ultimos">
