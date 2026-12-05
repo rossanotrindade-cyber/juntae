@@ -12,7 +12,7 @@
 | Autorização escrita Perfect Pay para a **assinatura do app** (descrevendo o produto como app de análises que não realiza apostas, mencionando o atendimento do Bolão) | Checkout e webhook reais | Não iniciado — flag `realCheckout` desligada |
 | Aprovação de política do provedor de OTP por WhatsApp (Twilio Verify recomendado) | Cadastro real | Não iniciado — flag `realOtp` desligada |
 | Testes com comprovantes reais autorizados | OCR real | Não iniciado — flag `realOcr` desligada |
-| Validação de push e instalação em aparelhos reais (iOS Safari, Android Chrome) | Notificações, onboarding de instalação | Testado só em emulação |
+| Validação de push e instalação em aparelhos reais (iOS Safari, Android Chrome) | Notificações, onboarding de instalação | Push real recebido no celular do Rossano (04/12/2026); falta iPhone instalado |
 
 ## Itens técnicos a confirmar na fonte oficial
 
@@ -25,5 +25,5 @@ Detalhe por modalidade em [regras-modalidades.md](regras-modalidades.md).
 
 ## Decisões pendentes do proprietário
 
-- Hospedagem do ambiente de preview (Vercel) e criação dos projetos Supabase dev/staging/prod.
+- Hospedagem: Vercel e Supabase `juntae-dev` em uso; decidir se haverá projetos separados de staging/produção.
 - Texto final de termos e política de privacidade.

@@ -13,6 +13,7 @@ import { SUB_STATUS_LABEL } from "@/server/billing/subscriptions";
 import { STATE_LABEL } from "@/server/chat/service";
 import { can, isStaffRole, MODULE_PERMISSION, ROLE_LABEL, type Permission, type StaffRole } from "./staff";
 import { costReport } from "./costs";
+import { environmentReadiness } from "./readiness";
 import { deliver, pushConfig, pushSender } from "@/server/push/webpush";
 import type { PoolInput } from "./pools";
 import type { Settings } from "./settings";
@@ -102,6 +103,7 @@ export async function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams)
       return ok({
         flags: s.flags(), settings: await s.get(), limits: PLAN_LIMITS, audit: (await auditLog().list({ entity: "settings" }, 20)),
         push: { configured: pushConfig() !== null, devices: await notifications().countSubscriptions() },
+        readiness: environmentReadiness(),
       });
     }
     case "permissoes":

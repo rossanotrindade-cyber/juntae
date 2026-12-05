@@ -46,5 +46,8 @@ Ver [conta.md](conta.md): exportar, corrigir, consentimento e excluir (LGPD); ap
 ## Parte 3 — avisos no aparelho e cabeçalhos de segurança
 Ver [push.md](push.md) e [seguranca.md](seguranca.md): Web Push real com chaves VAPID próprias (geradas no admin, coladas na Vercel pelo proprietário), aviso de teste para homologação, CSP e HSTS.
 
+## Parte 4 — prontidão do ambiente
+Admin > Configurações ganhou o quadro "Prontidão do ambiente" (`src/server/admin/readiness.ts`): banco, segredo de login, primeiro admin, Web Push, modo do site e webhook de assinatura, cada um com situação (pronto, atenção, pendente) e quem resolve. Nenhum valor é enviado ao navegador, nem mascarado (teste unitário confere). Quando o segredo de login não é próprio, o quadro oferece gerar um `AUTH_SECRET` no navegador (48 bytes aleatórios, nada passa pelo servidor). `NEXT_PUBLIC_APP_ENV=production` só depois da Twilio: sem isso o código de verificação precisa aparecer na tela para alguém conseguir entrar.
+
 ## Próximas partes (dependem de gates externos)
 Ver [lancamento.md](lancamento.md): Perfect Pay (assinatura real), Twilio Verify (código por WhatsApp), OCR real, permissão da fonte de resultados, revisão jurídica, INPI e domínio.
