@@ -147,6 +147,22 @@ test.describe("Fase E — avisos no aparelho e segurança", () => {
     expect((await page.request.post("/api/notificacoes/aparelho", { data: { action: "inscrever", subscription: {} } })).status()).toBe(409);
   });
 
+  test("admin vê a prontidão do ambiente sem valores e gera AUTH_SECRET no navegador", async ({ page }) => {
+    await isolate(page);
+    await signUp(page, undefined, "Admin Prontidao");
+    expect((await page.request.post("/api/dev/equipe", { data: { role: "admin" } })).status()).toBe(200);
+    const sent: string[] = [];
+    await page.goto("/admin/configuracoes");
+    const table = page.getByRole("list", { name: "Itens de configuração" });
+    await expect(table).toBeVisible();
+    await expect(table.getByText("Segredo de login (AUTH_SECRET)")).toBeVisible();
+    await expect(page.getByTestId("readiness-summary")).toContainText("pedem atenção");
+    page.on("request", (r) => { if (r.method() === "POST") sent.push(r.url()); });
+    await page.getByRole("button", { name: "Gerar AUTH_SECRET" }).click();
+    expect(await page.getByLabel(/AUTH_SECRET \(secreto/).inputValue()).toMatch(/^[A-Za-z0-9_-]{64}$/);
+    expect(sent).toEqual([]);
+  });
+
   test("cabeçalhos de segurança em produção", async ({ page }) => {
     const res = await page.goto("/");
     const h = res!.headers();

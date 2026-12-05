@@ -94,3 +94,28 @@ describe("Web Push (VAPID)", () => {
     expect(validateSubscription(null)).toBeNull();
   });
 });
+
+describe("prontidão do ambiente", () => {
+  const VAPID = { VAPID_PUBLIC_KEY: "B" + "a".repeat(86), VAPID_PRIVATE_KEY: "c".repeat(43), VAPID_SUBJECT: "mailto:contato@juntae.app" };
+  it("ambiente vazio: banco, login e push pendentes; nada de valores na saída", async () => {
+    vi.stubEnv("BOOTSTRAP_ADMIN_PHONES", "");
+    const { environmentReadiness } = await import("@/server/admin/readiness");
+    const items = environmentReadiness({});
+    const st = Object.fromEntries(items.map((i) => [i.key, i.status]));
+    expect(st).toMatchObject({ db: "pendente", auth: "pendente", push: "pendente", bootstrap: "atencao", appenv: "atencao", billing: "atencao" });
+  });
+  it("produção configurada: tudo pronto e nenhum segredo vaza no texto", async () => {
+    vi.stubEnv("BOOTSTRAP_ADMIN_PHONES", "(51) 98765-1111");
+    const { environmentReadiness } = await import("@/server/admin/readiness");
+    const env = { POSTGRES_URL: "postgres://u:senha-super@h/db", AUTH_SECRET: "s".repeat(64), NEXT_PUBLIC_APP_ENV: "production", BILLING_WEBHOOK_SECRET: "whsec-xyz", ...VAPID };
+    const items = environmentReadiness(env);
+    expect(items.every((i) => i.status === "ok")).toBe(true);
+    const text = JSON.stringify(items);
+    for (const v of [env.POSTGRES_URL, "senha-super", env.AUTH_SECRET, env.BILLING_WEBHOOK_SECRET, VAPID.VAPID_PRIVATE_KEY, VAPID.VAPID_PUBLIC_KEY, "98765"]) expect(text).not.toContain(v);
+  });
+  it("segredo derivado do Supabase é 'atenção' e AUTH_SECRET curto é 'pendente'", async () => {
+    const { environmentReadiness } = await import("@/server/admin/readiness");
+    expect(environmentReadiness({ SUPABASE_JWT_SECRET: "j".repeat(40) }).find((i) => i.key === "auth")?.status).toBe("atencao");
+    expect(environmentReadiness({ AUTH_SECRET: "curto" }).find((i) => i.key === "auth")?.status).toBe("pendente");
+  });
+});

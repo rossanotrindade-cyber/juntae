@@ -1,0 +1,43 @@
+/**
+ * Prontidão do ambiente publicado (Admin > Configurações). Diz o que está configurado e o que falta,
+ * SEM expor valores: nenhuma variável secreta sai do servidor, nem mascarada.
+ */
+import { pushConfig } from "@/server/push/webpush";
+import { bootstrapPhones } from "./bootstrap";
+
+export type ReadinessStatus = "ok" | "atencao" | "pendente";
+export interface ReadinessItem { key: string; label: string; status: ReadinessStatus; detail: string; who: "Rossano" | "Claude" | "—"; envVar?: string }
+
+type Env = Record<string, string | undefined>;
+
+export function environmentReadiness(env: Env = process.env): ReadinessItem[] {
+  const items: ReadinessItem[] = [];
+  const has = (k: string) => !!env[k]?.trim();
+
+  items.push(has("POSTGRES_URL")
+    ? { key: "db", label: "Banco de dados", status: "ok", detail: "Dados guardados no Postgres (Supabase).", who: "—" }
+    : { key: "db", label: "Banco de dados", status: "pendente", detail: "Sem POSTGRES_URL: os dados ficam só na memória e somem a cada publicação.", who: "Rossano" });
+
+  const auth = env.AUTH_SECRET?.trim() ?? "";
+  if (auth.length >= 32) items.push({ key: "auth", label: "Segredo de login (AUTH_SECRET)", status: "ok", detail: "Segredo próprio configurado.", who: "—" });
+  else if ((env.SUPABASE_JWT_SECRET?.trim().length ?? 0) >= 32) items.push({ key: "auth", label: "Segredo de login (AUTH_SECRET)", status: "atencao", detail: "Funciona com um segredo derivado do Supabase. Antes do lançamento, gere um próprio abaixo. Ao trocar, todos precisam entrar de novo.", who: "Rossano", envVar: "AUTH_SECRET" });
+  else items.push({ key: "auth", label: "Segredo de login (AUTH_SECRET)", status: "pendente", detail: auth ? "AUTH_SECRET curto demais (mínimo 32 caracteres)." : "Sem AUTH_SECRET: cada servidor usa um segredo diferente e as sessões não se mantêm.", who: "Rossano", envVar: "AUTH_SECRET" });
+
+  items.push(bootstrapPhones().size > 0
+    ? { key: "bootstrap", label: "Primeiro administrador", status: "ok", detail: "Telefone do proprietário configurado (BOOTSTRAP_ADMIN_PHONES).", who: "—" }
+    : { key: "bootstrap", label: "Primeiro administrador", status: "atencao", detail: "BOOTSTRAP_ADMIN_PHONES vazio. Se já existe um administrador, pode ficar assim.", who: "Rossano" });
+
+  items.push(pushConfig(env)
+    ? { key: "push", label: "Avisos no aparelho (Web Push)", status: "ok", detail: "Chaves VAPID válidas.", who: "—" }
+    : { key: "push", label: "Avisos no aparelho (Web Push)", status: "pendente", detail: "Faltam as chaves VAPID (ou estão inválidas). A entrega fica simulada.", who: "Rossano" });
+
+  items.push(env.NEXT_PUBLIC_APP_ENV === "production"
+    ? { key: "appenv", label: "Modo do site", status: "ok", detail: "Produção: código de verificação não aparece na tela.", who: "—" }
+    : { key: "appenv", label: "Modo do site", status: "atencao", detail: "Modo de testes: o código de verificação aparece na tela, porque o envio por WhatsApp ainda espera a aprovação da Twilio. Mudar para produção só depois disso.", who: "Claude" });
+
+  items.push(has("BILLING_WEBHOOK_SECRET")
+    ? { key: "billing", label: "Assinatura (webhook)", status: "ok", detail: "Segredo do webhook configurado.", who: "—" }
+    : { key: "billing", label: "Assinatura (webhook)", status: "atencao", detail: "Só será necessário quando a Perfect Pay autorizar o checkout real. Até lá, a assinatura é simulada.", who: "Rossano" });
+
+  return items;
+}

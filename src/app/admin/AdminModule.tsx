@@ -276,10 +276,45 @@ function PushKeys({ push }: { push: { configured: boolean; devices: number } }) 
   );
 }
 
+const READY_LABEL: Record<string, string> = { ok: "Pronto", atencao: "Atenção", pendente: "Pendente" };
+
+/** Chave de login gerada NO NAVEGADOR (48 bytes aleatórios). Nada é enviado ao servidor. */
+function LoginKeyGenerator({ envVar }: { envVar: string }) {
+  const [value, setValue] = useState<string | null>(null);
+  const generate = () => setValue(b64url(crypto.getRandomValues(new Uint8Array(48)).buffer));
+  return !value ? <button type="button" className="btn btn--outline" onClick={generate}>Gerar {envVar}</button> : (
+    <div className="stack" style={{ gap: 8 }}>
+      <label className="field">{envVar} (secreto: não envie para ninguém)<input className="input" readOnly value={value} onFocus={(e) => e.target.select()} /></label>
+      <p className="small muted" style={{ margin: 0 }}>Cole na Vercel (ambiente Production) e publique de novo. Depois disso, todos precisam entrar de novo com o código. Ao sair desta página, o valor some daqui.</p>
+    </div>
+  );
+}
+
+function Readiness({ items }: { items: Data[] }) {
+  const pending = items.filter((i) => i.status !== "ok").length;
+  const auth = items.find((i) => i.key === "auth");
+  return (
+    <Card title="Prontidão do ambiente">
+      <p style={{ margin: 0 }} data-testid="readiness-summary">{pending === 0 ? "Tudo configurado." : `${pending} item(ns) pedem atenção. Nenhum valor secreto é mostrado aqui.`}</p>
+      <ul className="list" aria-label="Itens de configuração" data-testid="readiness-list">
+        {items.map((i) => (
+          <li key={i.key} className="stack" style={{ gap: 4, padding: "10px 0" }}>
+            <span className="row" style={{ justifyContent: "space-between" }}><strong>{i.label}</strong><span className={`badge badge--${i.status === "ok" ? "ok" : i.status === "atencao" ? "provisional" : "pending"}`}>{READY_LABEL[i.status]}</span></span>
+            <span className="small">{i.detail}</span>
+            {i.who !== "—" && <span className="small muted">Quem resolve: {i.who}</span>}
+          </li>
+        ))}
+      </ul>
+      {auth && auth.status !== "ok" && auth.envVar && <LoginKeyGenerator envVar={auth.envVar} />}
+    </Card>
+  );
+}
+
 function SettingsPanel({ data, act }: P) {
   const [s, setS] = useState<Data>(data.settings);
   return (
     <>
+      {data.readiness && <Readiness items={data.readiness} />}
       {data.push && <PushKeys push={data.push} />}
       <Card title="Flags">
         <Table label="Feature flags" head={["Flag", "Valor", "Controle"]} rows={data.flags.map((f: Data) => [f.key, f.value ? "Ligada" : "Desligada", f.locked ? "Travada até o gate externo" : "—"])} />
