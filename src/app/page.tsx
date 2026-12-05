@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { MODALITIES, MODALITY_IDS } from "@/domain/modalities";
+import { MODALITIES } from "@/domain/modalities";
 import { formatCivilDate, weekdayOf } from "@/domain/format";
-import { FIXTURE_FETCHED_AT, latestContest, upcomingDraws } from "@/fixtures/contests";
+import { allLatest, fetchedAtOf, upcoming as upcomingOf } from "@/server/results/view";
 import { ContestCard } from "@/components/ContestCard";
 import { DemoBanner } from "@/components/DemoBadge";
 import { LastUpdated, ModalityAvatar } from "@/components/ContestBits";
@@ -10,10 +10,13 @@ import { InstallInvite } from "@/components/InstallInvite";
 import { OnboardingGate } from "@/components/OnboardingGate";
 import { Icon } from "@/components/Icon";
 
-export default function HomePage() {
-  const latest = MODALITY_IDS.map((id) => latestContest(id)).sort((a, b) => b.date.localeCompare(a.date));
-  const upcoming = upcomingDraws();
-  const nextDate = upcoming[0]!.date;
+export const revalidate = 300;
+
+export default async function HomePage() {
+  const latest = (await allLatest()).sort((a, b) => b.date.localeCompare(a.date) || a.modality.localeCompare(b.modality));
+  const upcoming = await upcomingOf(latest);
+  const anyDemo = latest.some((c) => c.demo);
+  const nextDate = upcoming[0]?.date ?? "";
   const nextDay = upcoming.filter((d) => d.date === nextDate);
 
   return (
@@ -21,9 +24,11 @@ export default function HomePage() {
       <OnboardingGate />
       <header className="page-header">
         <h1>Resultados</h1>
-        <LastUpdated iso={FIXTURE_FETCHED_AT} />
+        <LastUpdated iso={fetchedAtOf(latest)} source={anyDemo ? (latest.every((c) => c.demo) ? undefined : "Caixa (informação pública) e base fictícia") : "Caixa (informação pública)"} />
       </header>
-      <DemoBanner />
+      {anyDemo && (latest.every((c) => c.demo) ? <DemoBanner /> : (
+        <DemoBanner>{`Resultados reais da Caixa (informação pública). Ainda com dados fictícios, porque a fonte não respondeu: ${latest.filter((c) => c.demo).map((c) => MODALITIES[c.modality].name).join(", ")}.`}</DemoBanner>
+      ))}
 
       <section className="section" aria-labelledby="ultimos">
         <div className="section__head">
@@ -38,7 +43,7 @@ export default function HomePage() {
       <section className="section" aria-labelledby="calendario">
         <div className="section__head">
           <h2 id="calendario">Calendário</h2>
-          <span className="muted small">Próximos sorteios fictícios · {weekdayOf(nextDate)}, {formatCivilDate(nextDate)}</span>
+          <span className="muted small">Próximos sorteios{anyDemo ? " (inclui datas fictícias)" : ""} · {weekdayOf(nextDate)}, {formatCivilDate(nextDate)}</span>
         </div>
         <div className="card">
           <ul className="list">

@@ -28,9 +28,10 @@ export interface Contest {
   prizes: PrizeTier[] | null; // null = rateio ainda não disponível
   accumulated: boolean;
   nextDraw: { number: number; date: string; estimatedPrize: number } | null;
-  source: "fixture-demo";
+  /** "fixture-demo" = base fictícia; "caixa" = informação pública de loterias.caixa.gov.br. */
+  source: "fixture-demo" | "caixa";
   fetchedAt: string; // instante ISO com fuso
-  demo: true;
+  demo: boolean;
 }
 
 /** Data de referência fixa do conjunto fictício (não é "hoje"). */

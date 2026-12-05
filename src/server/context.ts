@@ -16,10 +16,11 @@ import { PgSubRepo, SubscriptionService } from "./billing/subscriptions";
 import { NotificationService, PgNotificationService, type NotificationRepo } from "./push/notifications";
 import { AnalyticsStore, PgAnalyticsStore, type AnalyticsRepo } from "./analytics/events";
 import { authService } from "./auth/service";
+import { MemoryResultsRepo, PgResultsRepo, type ResultsRepo } from "./results/repo";
 
 type Ctx = {
   games?: GameRepo; quota?: QuotaRepo; staff?: StaffStore; audit?: AuditStore; settings?: SettingsRepo;
-  pools?: PoolRepo; chat?: ChatService; subs?: SubscriptionService; push?: NotificationRepo; analytics?: AnalyticsRepo;
+  pools?: PoolRepo; results?: ResultsRepo; chat?: ChatService; subs?: SubscriptionService; push?: NotificationRepo; analytics?: AnalyticsRepo;
 };
 const g = globalThis as unknown as { __juntae?: Ctx };
 const ctx = (g.__juntae ??= {});
@@ -37,6 +38,7 @@ export const staffDirectory = () => (ctx.staff ??= pick<StaffStore>(() => new Me
 export const auditLog = () => (ctx.audit ??= pick<AuditStore>(() => new AuditLog(), (s) => new PgAuditLog(s)));
 export const settingsStore = () => (ctx.settings ??= pick<SettingsRepo>(() => new SettingsStore(), (s) => new PgSettingsStore(s)));
 export const poolStore = () => (ctx.pools ??= pick<PoolRepo>(() => new PoolStore(), (s) => new PgPoolStore(s)));
+export const resultsRepo = () => (ctx.results ??= pick<ResultsRepo>(() => new MemoryResultsRepo(), (s) => new PgResultsRepo(s)));
 export const chatService = () => (ctx.chat ??= pick(() => new ChatService(), (s) => new ChatService(undefined, new PgChatRepo(s))));
 export const notifications = () => (ctx.push ??= pick<NotificationRepo>(() => new NotificationService(), (s) => new PgNotificationService(s)));
 export const analytics = () => (ctx.analytics ??= pick<AnalyticsRepo>(() => new AnalyticsStore(), (s) => new PgAnalyticsStore(s)));

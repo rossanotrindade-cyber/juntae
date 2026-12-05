@@ -587,3 +587,90 @@ for (const backend of allBackends()) {
     });
   });
 }
+
+/* ------------------------------------------------ resultados reais (Caixa) --- */
+import CAIXA from "@/server/results/amostra-caixa-2026-12-05.json";
+import { syncResults } from "@/server/results/sync";
+import { CAIXA_SLUG, type CaixaJson } from "@/server/results/caixa";
+import { MODALITY_IDS, type ModalityId } from "@/domain/modalities";
+
+/** Fonte simulada a partir de respostas reais capturadas em 05/12/2026 (e variações por concurso). */
+function fakeCaixa(overrides: Partial<Record<string, CaixaJson>> = {}) {
+  const calls: string[] = [];
+  const fetcher = async (m: ModalityId, n?: number): Promise<CaixaJson> => {
+    calls.push(`${m}${n ? `#${n}` : ""}`);
+    const base = (overrides[CAIXA_SLUG[m]] ?? (CAIXA as Record<string, CaixaJson>)[CAIXA_SLUG[m]]);
+    if (!base) throw new Error("HTTP 500");
+    if (!n || n === base.numero) return base;
+    if (m !== "mega-sena") throw new Error("HTTP 404");
+    // Mega-Sena: concursos anteriores com dezenas diferentes e válidas.
+    const d = [1, 2, 3, 4, 5, 6].map((x) => String(((n * 7 + x * 9) % 60) + 1).padStart(2, "0"));
+    return { ...base, numero: n, dataApuracao: "01/12/2026", listaDezenas: [...new Set(d)].length === 6 ? d : ["10", "20", "30", "40", "50", "60"] };
+  };
+  return { fetcher, calls };
+}
+
+for (const backend of allBackends()) {
+  describe(`resultados reais — ${backend.name}`, () => {
+    let s: Services;
+    beforeAll(() => backend.setup(), 60_000);
+    afterAll(() => backend.teardown());
+    beforeEach(async () => { s = await backend.fresh(); });
+
+    it("guarda os 10 resultados públicos válidos; Super Sete fora do ar não impede os outros", async () => {
+      const { fetcher } = fakeCaixa();
+      const r = await syncResults(s.results, fetcher, { backfillPerRun: 0, now: () => new Date("2026-12-05T20:00:00-03:00") });
+      expect(r.counts).toMatchObject({ inserted: 10, rejected: 0, failed: 1 });
+      expect(r.errors[0]).toMatchObject({ modality: "super-sete" });
+      const ds = (await s.results.history("dupla-sena"))[0]!;
+      expect(ds).toMatchObject({ number: 3040, date: "2026-12-04", status: "published", source: "caixa", demo: false });
+      expect(ds.segments.map((x) => x.key)).toEqual(["sorteio1", "sorteio2"]);
+      expect(ds.prizes!.map((p) => p.tierId)).toEqual(["sorteio1:6", "sorteio1:5", "sorteio1:4", "sorteio1:3", "sorteio2:6", "sorteio2:5", "sorteio2:4", "sorteio2:3"]);
+      expect((await s.results.get("federal", 6122))!.segments[0]).toMatchObject({ values: ["59034", "13010", "09991", "59398", "78711"] });
+      expect((await s.results.get("dia-de-sorte", 1364))!.segments[1]).toMatchObject({ kind: "month", value: 12 });
+      expect((await s.results.get("timemania", 2476))!.segments[1]).toMatchObject({ kind: "team", value: 0, name: "AMERICA /MG" });
+      expect((await s.results.get("mais-milionaria", 413))!.segments[1]).toMatchObject({ values: [1, 5] });
+      const loteca = (await s.results.get("loteca", 1286))!;
+      expect((loteca.segments[0] as { values: { outcome: string }[] }).values.map((m) => m.outcome).join("")).toBe("12X1111X111211"); // calculado dos gols
+      expect((await s.results.get("mega-sena", 3094))!).toMatchObject({ accumulated: true, nextDraw: { number: 3095, date: "2026-12-06", estimatedPrize: 130000000 } });
+      // Concurso recente publicado gera aviso; nada duplicado numa segunda execução.
+      // Federal (02/12) já é antiga para aviso; Super Sete não veio.
+      expect(r.published.map((c) => c.modality).sort()).toEqual(MODALITY_IDS.filter((m) => m !== "super-sete" && m !== "federal").sort());
+      const again = await syncResults(s.results, fetcher, { backfillPerRun: 0 });
+      expect(again.counts).toMatchObject({ inserted: 0, unchanged: 10 });
+      expect(again.published).toEqual([]);
+      expect((await s.results.lastRuns(2)).length).toBe(2);
+    });
+
+    it("completa o histórico aos poucos e nunca sobrescreve números já guardados", async () => {
+      const { fetcher, calls } = fakeCaixa();
+      await syncResults(s.results, fetcher, { modalities: ["mega-sena"], backfillPerRun: 3 });
+      expect(await s.results.numbers("mega-sena")).toEqual([3094, 3093, 3092, 3091]);
+      expect(calls).toEqual(["mega-sena", "mega-sena#3093", "mega-sena#3092", "mega-sena#3091"]);
+      const changed = { ...(CAIXA as Record<string, CaixaJson>).megasena!, listaDezenas: ["02", "09", "17", "22", "28", "53"] };
+      const r = await syncResults(s.results, fakeCaixa({ megasena: changed }).fetcher, { modalities: ["mega-sena"], backfillPerRun: 0 });
+      expect(r.counts.conflict).toBe(1);
+      expect((await s.results.get("mega-sena", 3094))!.segments[0]).toMatchObject({ values: [1, 9, 17, 22, 28, 53] });
+    });
+
+    it("rateio que chega depois completa o concurso; leitura incompleta não apaga rateio", async () => {
+      const base = (CAIXA as Record<string, CaixaJson>).quina!;
+      const semRateio = { ...base, listaRateioPremio: base.listaRateioPremio!.map((t) => ({ ...t, numeroDeGanhadores: 0, valorPremio: 0 })) };
+      await syncResults(s.results, fakeCaixa({ quina: semRateio }).fetcher, { modalities: ["quina"], backfillPerRun: 0 });
+      expect((await s.results.get("quina", 7178))!).toMatchObject({ status: "awaiting-prizes", prizes: null });
+      const r = await syncResults(s.results, fakeCaixa().fetcher, { modalities: ["quina"], backfillPerRun: 0, now: () => new Date("2026-12-05T10:00:00-03:00") });
+      expect(r.counts.updated).toBe(1);
+      expect(r.published.map((c) => c.number)).toEqual([7178]);
+      expect((await s.results.get("quina", 7178))!.prizes![1]).toMatchObject({ winners: 31, amountEach: 10808.91 });
+      await syncResults(s.results, fakeCaixa({ quina: semRateio }).fetcher, { modalities: ["quina"], backfillPerRun: 0 });
+      expect((await s.results.get("quina", 7178))!.status).toBe("published");
+    });
+
+    it("rejeita resposta fora das regras sem inventar nada", async () => {
+      const bad = { ...(CAIXA as Record<string, CaixaJson>).lotofacil!, listaDezenas: ["01", "02", "03"] };
+      const r = await syncResults(s.results, fakeCaixa({ lotofacil: bad }).fetcher, { modalities: ["lotofacil"], backfillPerRun: 0 });
+      expect(r.counts.rejected).toBe(1);
+      expect(await s.results.history("lotofacil")).toEqual([]);
+    });
+  });
+}

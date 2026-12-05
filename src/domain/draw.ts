@@ -52,7 +52,8 @@ function validateSegment(spec: SegmentSpec, seg: SegmentValue | undefined): stri
     }
     case "team": {
       const t = seg as Extract<SegmentValue, { kind: "team" }>;
-      if (!isInt(t.value) || t.value < 1 || t.value > spec.teams) errors.push(`${where}: time fora da lista`);
+      // 0 = time identificado só pelo nome (a fonte pública não traz o número do time na lista oficial).
+      if (!isInt(t.value) || t.value < 0 || t.value > spec.teams) errors.push(`${where}: time fora da lista`);
       if (!t.name.trim()) errors.push(`${where}: nome do time ausente`);
       break;
     }

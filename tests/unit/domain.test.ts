@@ -54,8 +54,10 @@ describe("navegação", () => {
 });
 
 describe("feature flags", () => {
-  it("tudo que depende de autorização nasce desligado", () => {
-    expect(Object.values(FEATURE_FLAGS).every((v) => v === false)).toBe(true);
+  it("tudo que depende de autorização nasce desligado (resultados públicos da Caixa: decisão do proprietário)", () => {
+    const { realResults, ...gated } = FEATURE_FLAGS;
+    expect(realResults).toBe(true);
+    expect(Object.values(gated).every((v) => v === false)).toBe(true);
   });
 });
 

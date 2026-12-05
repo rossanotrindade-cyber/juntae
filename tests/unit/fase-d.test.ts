@@ -39,7 +39,7 @@ describe("métricas, configurações, bolões e custos", () => {
   });
   it("flags de gate ficam travadas", () => {
     const f = new SettingsStore().flags();
-    expect(f.filter((x) => x.locked).map((x) => x.key).sort()).toEqual(["bolaoCommercial", "phase2", "realCheckout", "realOcr", "realOtp", "realResults"]);
+    expect(f.filter((x) => x.locked).map((x) => x.key).sort()).toEqual(["bolaoCommercial", "phase2", "realCheckout", "realOcr", "realOtp"]);
   });
   it("bolão: sem preço de cota nem promessa de ganho", () => {
     expect(validatePool({ modality: "mega-sena", title: "Bolão", contestNumber: 1, drawDate: "2026-12-05", availability: "disponivel", description: "Cota por R$ 10, ganhe já" })).toContain("Sem preço de cota nem promessa de ganho no texto");

@@ -5,7 +5,8 @@ import { MODALITY_IDS, getModality, type Modality } from "@/domain/modalities";
 import { formatBRL, formatCivilDate } from "@/domain/format";
 import { frequencyTable } from "@/domain/stats";
 import { PLAN_LIMITS } from "@/domain/plans";
-import { contestHistory, FIXTURE_FETCHED_AT, type Contest } from "@/fixtures/contests";
+import type { Contest } from "@/fixtures/contests";
+import { history as historyOf, fetchedAtOf } from "@/server/results/view";
 import { Tabs } from "@/components/Tabs";
 import { DrawView } from "@/components/DrawView";
 import { ContestMeta, ContestStatusBadge, LastUpdated, ModalityAvatar } from "@/components/ContestBits";
@@ -15,6 +16,8 @@ import { StateView } from "@/components/StateView";
 import { GeneratorPanel } from "./GeneratorPanel";
 
 type Params = { modalidade: string };
+
+export const revalidate = 300;
 
 export function generateStaticParams(): Params[] {
   return MODALITY_IDS.map((modalidade) => ({ modalidade }));
@@ -28,7 +31,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 export default async function ModalityPage({ params }: { params: Promise<Params> }) {
   const modality = getModality((await params).modalidade);
   if (!modality) notFound();
-  const history = contestHistory(modality.id);
+  const history = await historyOf(modality.id);
   const latest = history[0]!;
 
   return (
@@ -42,9 +45,9 @@ export default async function ModalityPage({ params }: { params: Promise<Params>
           <FavoriteToggle id={modality.id} />
         </div>
         <p>{modality.summary}</p>
-        <LastUpdated iso={FIXTURE_FETCHED_AT} />
+        <LastUpdated iso={fetchedAtOf(history.slice(0, 1))} source={latest.demo ? undefined : "Caixa (informação pública)"} />
       </header>
-      <DemoBanner />
+      {latest.demo ? <DemoBanner /> : <p className="small muted" style={{ margin: 0 }}>Fonte: informação pública da Caixa (loterias.caixa.gov.br). Confira sempre na fonte oficial.</p>}
       <Tabs
         label={`Seções de ${modality.name}`}
         tabs={[
@@ -88,14 +91,14 @@ function ResultsPanel({ modality, latest, history }: { modality: Modality; lates
           <p style={{ margin: 0 }}>
             Concurso {latest.nextDraw.number} · {formatCivilDate(latest.nextDraw.date)}
             <br />
-            <span className="muted small">Estimativa fictícia: {formatBRL(latest.nextDraw.estimatedPrize)}</span>
+            {latest.nextDraw.estimatedPrize > 0 && <span className="muted small">Estimativa{latest.demo ? " fictícia" : " divulgada"}: {formatBRL(latest.nextDraw.estimatedPrize)}</span>}
           </p>
         </article>
       )}
 
       <section className="card" aria-labelledby="historico">
         <h2 id="historico">Histórico de concursos</h2>
-        <p className="muted small">Histórico de resultados é livre para todos. Mostrando {history.length} concursos fictícios.</p>
+        <p className="muted small">Histórico de resultados é livre para todos. Mostrando {history.length} concursos{latest.demo ? " fictícios" : ""}.</p>
         <ol className="list">
           {history.slice(1).map((c) => (
             <li key={c.number} style={{ padding: "12px 0" }}>
@@ -121,7 +124,7 @@ function PrizeTable({ contest }: { contest: Contest }) {
   return (
     <div className="table-wrap" tabIndex={0} role="region" aria-label="Tabela com rolagem horizontal">
       <table className="table">
-        <caption className="sr-only">Faixas de premiação do concurso {contest.number} (valores fictícios)</caption>
+        <caption className="sr-only">Faixas de premiação do concurso {contest.number} {contest.demo ? " (valores fictícios)" : ""}</caption>
         <thead><tr><th scope="col">Faixa</th><th scope="col" className="num">Ganhadores</th><th scope="col" className="num">Prêmio por ganhador</th></tr></thead>
         <tbody>
           {contest.prizes!.map((p) => (
@@ -149,7 +152,7 @@ function StatsPanel({ modality, history }: { modality: Modality; history: Contes
     <div className="card stack">
       <h2 style={{ margin: 0 }}>Frequência — {spec.label.toLowerCase()}</h2>
       <p className="muted small" style={{ margin: 0 }}>
-        Janela: últimos {window} concursos (limite Free) · Fonte: base fictícia de demonstração · Percentual = ocorrências ÷ {window} concursos.
+        Janela: últimos {window} concursos (limite Free) · Fonte: {history[0]?.demo ? "base fictícia de demonstração" : "resultados públicos da Caixa"} · Percentual = ocorrências ÷ {window} concursos.
       </p>
       <div className="table-wrap" tabIndex={0} role="region" aria-label="Tabela com rolagem horizontal">
         <table className="table">

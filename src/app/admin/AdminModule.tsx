@@ -89,7 +89,7 @@ function Dashboard({ data }: P) {
         <Stat label="Contas cadastradas" value={data.users} />
         <Stat label="Assinantes Plus" value={data.subscribers} />
         <Stat label="Fila de atendimento" value={`${data.support.waiting} aguardando · ${data.support.active} em atendimento`} />
-        <Stat label="Fonte de resultados" value={data.source.ok ? "Operando (fictícia)" : "Com falhas"} />
+        <Stat label="Fonte de resultados" value={data.source.ok ? (data.source.kind === "caixa" ? "Operando (Caixa, pública)" : "Operando (fictícia)") : "Com falhas"} />
       </div>
       <Card title="Conversões (últimos 30 dias)"><FunnelTable funnel={data.funnel} /></Card>
     </>
@@ -218,13 +218,14 @@ function Support({ data, load }: P) {
 function Results({ data, act }: P) {
   return (
     <Card title="Monitoramento dos resultados">
+      {data.canReprocess && <button type="button" className="btn btn--primary" onClick={() => void act({ action: "buscar" }, "Busca concluída. Veja o resultado por modalidade abaixo.")}>Buscar resultados agora</button>}
       <Table label="Status por modalidade" head={["Modalidade", "Último concurso", "Status", "Última sincronização", "Rateios pendentes", "Execução", "Ações"]}
-        rows={data.modalities.map((m: Data) => [m.name, m.latest, m.status, dt(m.lastSync), m.pendingPrizes, m.lastRun === "ok" ? "OK (fixture)" : m.errors.join("; "),
+        rows={data.modalities.map((m: Data) => [m.name, m.latest, m.status, dt(m.lastSync), m.pendingPrizes, m.lastRun === "ok" ? (m.source === "caixa" ? "OK (Caixa)" : "OK (fictícia)") : m.errors.join("; "),
           data.canReprocess ? <span key="a" className="row">
             <button type="button" className="btn btn--ghost" onClick={async () => { const r = await act({ action: "reprocessar", modality: m.modality }); if (r) { /* resumo na faixa */ } }}>Reprocessar</button>
             <button type="button" className="btn btn--ghost" onClick={() => void act({ action: "notificar", modality: m.modality }, "Notificações enviadas (simulação). Reenviar não duplica.")}>Notificar</button>
           </span> : "—"])} />
-      <p className="small muted" style={{ margin: 0 }}>Fonte nesta fase: fixtures fictícias. Reprocessar reconfere jogos sem duplicar prêmios; ações ficam na auditoria.</p>
+      <p className="small muted" style={{ margin: 0 }}>Fonte: informação pública da Caixa, buscada a cada hora (modalidade sem dados reais segue com a base fictícia). Números diferentes de um concurso já guardado não são sobrescritos: aparecem como erro para revisão. Reprocessar reconfere jogos sem duplicar prêmios; ações ficam na auditoria.</p>
       <Table label="Execuções recentes" head={["Quando", "Ação", "Modalidade", "Detalhes"]} rows={data.runs.map((r: Data) => [dt(r.at), r.action, r.entityId, JSON.stringify(r.details ?? {})])} />
     </Card>
   );
@@ -279,20 +280,20 @@ function PushKeys({ push }: { push: { configured: boolean; devices: number } }) 
 const READY_LABEL: Record<string, string> = { ok: "Pronto", atencao: "Atenção", pendente: "Pendente" };
 
 /** Chave de login gerada NO NAVEGADOR (48 bytes aleatórios). Nada é enviado ao servidor. */
-function LoginKeyGenerator({ envVar }: { envVar: string }) {
+function LoginKeyGenerator({ envVar, note }: { envVar: string; note?: string }) {
   const [value, setValue] = useState<string | null>(null);
   const generate = () => setValue(b64url(crypto.getRandomValues(new Uint8Array(48)).buffer));
   return !value ? <button type="button" className="btn btn--outline" onClick={generate}>Gerar {envVar}</button> : (
     <div className="stack" style={{ gap: 8 }}>
       <label className="field">{envVar} (secreto: não envie para ninguém)<input className="input" readOnly value={value} onFocus={(e) => e.target.select()} /></label>
-      <p className="small muted" style={{ margin: 0 }}>Cole na Vercel (ambiente Production) e publique de novo. Depois disso, todos precisam entrar de novo com o código. Ao sair desta página, o valor some daqui.</p>
+      <p className="small muted" style={{ margin: 0 }}>Cole na Vercel (ambiente Production) e publique de novo.{note ? ` ${note}` : ""} Ao sair desta página, o valor some daqui.</p>
     </div>
   );
 }
 
 function Readiness({ items }: { items: Data[] }) {
   const pending = items.filter((i) => i.status !== "ok").length;
-  const auth = items.find((i) => i.key === "auth");
+
   return (
     <Card title="Prontidão do ambiente">
       <p style={{ margin: 0 }} data-testid="readiness-summary">{pending === 0 ? "Tudo configurado." : `${pending} item(ns) pedem atenção. Nenhum valor secreto é mostrado aqui.`}</p>
@@ -305,7 +306,7 @@ function Readiness({ items }: { items: Data[] }) {
           </li>
         ))}
       </ul>
-      {auth && auth.status !== "ok" && auth.envVar && <LoginKeyGenerator envVar={auth.envVar} />}
+      {items.filter((i) => i.status !== "ok" && i.envVar).map((i) => <LoginKeyGenerator key={i.key} envVar={i.envVar} note={i.generatorNote} />)}
     </Card>
   );
 }

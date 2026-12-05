@@ -6,7 +6,9 @@ import { authService } from "@/server/auth/service";
 import { sessionToken } from "@/server/http";
 import { aggregateStatus, checkGame, STATUS_LABEL, validateGame, type Game } from "@/domain/games";
 import { PLAN_LIMITS } from "@/domain/plans";
-import { CONTESTS } from "@/fixtures/contests";
+import { MODALITY_IDS, type ModalityId } from "@/domain/modalities";
+import { history } from "@/server/results/view";
+import type { Contest } from "@/fixtures/contests";
 
 const PLUS_MAX = 500;
 
@@ -29,12 +31,14 @@ export async function POST(req: NextRequest) {
   }
   const max = plan === "plus" ? PLUS_MAX : PLAN_LIMITS.free.manualGames;
   if (games.length > max) return json({ error: plan === "plus" ? "too_many" : "plus_required", message: `Confira até ${max} jogos por vez${plan === "plus" ? "" : " no plano Free"}` }, plan === "plus" ? 413 : 403);
+  const lists = new Map<ModalityId, Contest[]>();
+  for (const m of new Set(games.map((g) => g?.modality).filter((m): m is ModalityId => (MODALITY_IDS as readonly string[]).includes(String(m))))) lists.set(m, await history(m));
   const results = games.map((g) => {
-    const errors = g && typeof g === "object" && g.modality in CONTESTS ? validateGame(g) : ["Jogo inválido"];
+    const errors = g && typeof g === "object" && lists.has(g.modality) ? validateGame(g) : ["Jogo inválido"];
     if (errors.length) return { id: String(g?.id ?? ""), error: errors[0] };
-    const checks = checkGame(g, (n) => CONTESTS[g.modality].find((c) => c.number === n));
+    const checks = checkGame(g, (n) => lists.get(g.modality)!.find((c) => c.number === n));
     const status = aggregateStatus(checks);
     return { id: g.id, status, statusLabel: STATUS_LABEL[status], contests: checks.map((c) => ({ contest: c.contest, status: c.status })), awards: checks.flatMap((c) => c.awards) };
   });
-  return json({ demo: true, results });
+  return json({ demo: [...lists.values()].some((l) => l[0]?.demo), results });
 }

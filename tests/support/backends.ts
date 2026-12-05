@@ -21,6 +21,7 @@ import { ChatService } from "@/server/chat/service";
 import { MemoryChatRepo, PgChatRepo } from "@/server/chat/repo";
 import { MemorySubRepo, PgSubRepo, SubscriptionService } from "@/server/billing/subscriptions";
 import { NotificationService, PgNotificationService, type NotificationRepo } from "@/server/push/notifications";
+import { MemoryResultsRepo, PgResultsRepo, type ResultsRepo } from "@/server/results/repo";
 import { AnalyticsStore, PgAnalyticsStore, type AnalyticsRepo } from "@/server/analytics/events";
 
 export interface Services {
@@ -37,6 +38,7 @@ export interface Services {
   subs: SubscriptionService;
   plans: Record<string, string>;
   push: NotificationRepo;
+  results: ResultsRepo;
   analytics: AnalyticsRepo;
   sql: Sql | null;
 }
@@ -66,13 +68,14 @@ function build(sql: Sql | null, start: number): Services {
     pools: sql ? new PgPoolStore(sql, c) : new PoolStore(c),
     chat: new ChatService(c, sql ? new PgChatRepo(sql) : new MemoryChatRepo()),
     push: sql ? new PgNotificationService(sql, c) : new NotificationService(c),
+    results: sql ? new PgResultsRepo(sql) : new MemoryResultsRepo(),
     analytics: sql ? new PgAnalyticsStore(sql, c) : new AnalyticsStore(c),
   };
 }
 
 const RESET = `
   truncate profiles, auth_otps, auth_send_events, auth_signup_tickets, auth_counters, staff_members, audit_log,
-    analytics_events, analytics_firsts, app_settings, webhook_events restart identity cascade;
+    analytics_events, analytics_firsts, app_settings, webhook_events, contests, ingestion_runs restart identity cascade;
   delete from pools where id not like 'demo-%';
   update pools set published = true;
 `;

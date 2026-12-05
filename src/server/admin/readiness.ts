@@ -6,7 +6,7 @@ import { pushConfig } from "@/server/push/webpush";
 import { bootstrapPhones } from "./bootstrap";
 
 export type ReadinessStatus = "ok" | "atencao" | "pendente";
-export interface ReadinessItem { key: string; label: string; status: ReadinessStatus; detail: string; who: "Rossano" | "Claude" | "—"; envVar?: string }
+export interface ReadinessItem { key: string; label: string; status: ReadinessStatus; detail: string; who: "Rossano" | "Claude" | "—"; envVar?: string; generatorNote?: string }
 
 type Env = Record<string, string | undefined>;
 
@@ -20,8 +20,8 @@ export function environmentReadiness(env: Env = process.env): ReadinessItem[] {
 
   const auth = env.AUTH_SECRET?.trim() ?? "";
   if (auth.length >= 32) items.push({ key: "auth", label: "Segredo de login (AUTH_SECRET)", status: "ok", detail: "Segredo próprio configurado.", who: "—" });
-  else if ((env.SUPABASE_JWT_SECRET?.trim().length ?? 0) >= 32) items.push({ key: "auth", label: "Segredo de login (AUTH_SECRET)", status: "atencao", detail: "Funciona com um segredo derivado do Supabase. Antes do lançamento, gere um próprio abaixo. Ao trocar, todos precisam entrar de novo.", who: "Rossano", envVar: "AUTH_SECRET" });
-  else items.push({ key: "auth", label: "Segredo de login (AUTH_SECRET)", status: "pendente", detail: auth ? "AUTH_SECRET curto demais (mínimo 32 caracteres)." : "Sem AUTH_SECRET: cada servidor usa um segredo diferente e as sessões não se mantêm.", who: "Rossano", envVar: "AUTH_SECRET" });
+  else if ((env.SUPABASE_JWT_SECRET?.trim().length ?? 0) >= 32) items.push({ key: "auth", label: "Segredo de login (AUTH_SECRET)", status: "atencao", detail: "Funciona com um segredo derivado do Supabase. Antes do lançamento, gere um próprio abaixo. Ao trocar, todos precisam entrar de novo.", who: "Rossano", envVar: "AUTH_SECRET", generatorNote: "Depois disso, todos precisam entrar de novo com o código." });
+  else items.push({ key: "auth", label: "Segredo de login (AUTH_SECRET)", status: "pendente", detail: auth ? "AUTH_SECRET curto demais (mínimo 32 caracteres)." : "Sem AUTH_SECRET: cada servidor usa um segredo diferente e as sessões não se mantêm.", who: "Rossano", envVar: "AUTH_SECRET", generatorNote: "Depois disso, todos precisam entrar de novo com o código." });
 
   items.push(bootstrapPhones().size > 0
     ? { key: "bootstrap", label: "Primeiro administrador", status: "ok", detail: "Telefone do proprietário configurado (BOOTSTRAP_ADMIN_PHONES).", who: "—" }
@@ -38,6 +38,10 @@ export function environmentReadiness(env: Env = process.env): ReadinessItem[] {
   items.push(has("BILLING_WEBHOOK_SECRET")
     ? { key: "billing", label: "Assinatura (webhook)", status: "ok", detail: "Segredo do webhook configurado.", who: "—" }
     : { key: "billing", label: "Assinatura (webhook)", status: "atencao", detail: "Só será necessário quando a Perfect Pay autorizar o checkout real. Até lá, a assinatura é simulada.", who: "Rossano" });
+
+  items.push((env.CRON_SECRET?.trim().length ?? 0) >= 32
+    ? { key: "cron", label: "Busca automática de resultados (CRON_SECRET)", status: "ok", detail: "Só a Vercel consegue disparar a busca agendada.", who: "—" }
+    : { key: "cron", label: "Busca automática de resultados (CRON_SECRET)", status: "atencao", detail: "A busca funciona, limitada a uma vez a cada 10 minutos. Com um segredo próprio, só a Vercel consegue dispará-la.", who: "Rossano", envVar: "CRON_SECRET" });
 
   return items;
 }

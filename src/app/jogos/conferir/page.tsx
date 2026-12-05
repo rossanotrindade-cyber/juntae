@@ -7,8 +7,10 @@ import { contestOptions, modalityNames } from "../contest-options";
 
 export const metadata: Metadata = { title: "Conferir jogo" };
 
-export default function CheckPage() {
-  const contests = contestOptions(false);
+export const revalidate = 300;
+
+export default async function CheckPage() {
+  const contests = await contestOptions(false);
   const names = modalityNames();
   return (
     <div className="page" style={{ maxWidth: 760 }}>
