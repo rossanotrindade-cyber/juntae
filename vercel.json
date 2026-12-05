@@ -1,4 +1,23 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [{ "path": "/api/cron/resultados", "schedule": "5 * * * *" }]
+  "crons": [
+    {
+      "path": "/api/cron/resultados",
+      "schedule": "5 * * * *"
+    }
+  ],
+  "functions": {
+    "src/app/api/cron/resultados/route.ts": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 60
+    },
+    "src/app/api/admin/**/*.ts": {
+      "regions": [
+        "gru1"
+      ],
+      "maxDuration": 60
+    }
+  }
 }

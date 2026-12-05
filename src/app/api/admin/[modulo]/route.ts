@@ -4,13 +4,6 @@ import { allowedModules, moduleAction, moduleData } from "@/server/admin/modules
 import { json, readJson, sameOrigin } from "@/server/http";
 import { requireStaff } from "@/server/session";
 
-/**
- * São Paulo: a fonte pública da Caixa recusa (HTTP 403) chamadas de servidores fora do Brasil,
- * e "Buscar resultados agora" roda por esta rota.
- */
-export const preferredRegion = "gru1";
-export const maxDuration = 60;
-
 type P = { params: Promise<{ modulo: string }> };
 
 export async function GET(req: NextRequest, { params }: P) {

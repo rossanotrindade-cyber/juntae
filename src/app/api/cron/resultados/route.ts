@@ -6,8 +6,6 @@ import { runResultsSync } from "@/server/results/run";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-/** A fonte pública da Caixa recusa (HTTP 403) chamadas de servidores fora do Brasil: roda em São Paulo. */
-export const preferredRegion = "gru1";
 
 const MIN_INTERVAL_MS = 10 * 60_000;
 
