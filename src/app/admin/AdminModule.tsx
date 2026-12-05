@@ -225,7 +225,7 @@ function Results({ data, act }: P) {
             <button type="button" className="btn btn--ghost" onClick={async () => { const r = await act({ action: "reprocessar", modality: m.modality }); if (r) { /* resumo na faixa */ } }}>Reprocessar</button>
             <button type="button" className="btn btn--ghost" onClick={() => void act({ action: "notificar", modality: m.modality }, "Notificações enviadas (simulação). Reenviar não duplica.")}>Notificar</button>
           </span> : "—"])} />
-      <p className="small muted" style={{ margin: 0 }}>Fonte: resultados oficiais da Caixa pela loteriascaixa-api (API pública; a Caixa bloqueia servidores de nuvem), buscados a cada hora (modalidade sem dados reais segue com a base fictícia). Números diferentes de um concurso já guardado não são sobrescritos: aparecem como erro para revisão. Reprocessar reconfere jogos sem duplicar prêmios; ações ficam na auditoria.</p>
+      <p className="small muted" style={{ margin: 0 }}>Fonte: resultados oficiais da Caixa pela loteriascaixa-api (API pública; a Caixa bloqueia servidores de nuvem), buscados às 21h30, 22h30, 23h30, 8h e 12h (Brasília) (modalidade sem dados reais segue com a base fictícia). Números diferentes de um concurso já guardado não são sobrescritos: aparecem como erro para revisão. Reprocessar reconfere jogos sem duplicar prêmios; ações ficam na auditoria.</p>
       <Table label="Execuções recentes" head={["Quando", "Ação", "Modalidade", "Detalhes"]} rows={data.runs.map((r: Data) => [dt(r.at), r.action, r.entityId, JSON.stringify(r.details ?? {})])} />
     </Card>
   );
