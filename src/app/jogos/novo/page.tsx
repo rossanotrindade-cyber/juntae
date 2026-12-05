@@ -8,7 +8,9 @@ import { contestOptions, modalityNames } from "../contest-options";
 
 export const metadata: Metadata = { title: "Cadastrar jogo" };
 
-export default function NewGamePage() {
+export const revalidate = 300;
+
+export default async function NewGamePage() {
   return (
     <div className="page" style={{ maxWidth: 760 }}>
       <PageHeader title="Cadastrar jogo" subtitle="Escolha a modalidade, marque os números e informe os concursos (inclusive Teimosinha)." />
@@ -17,7 +19,7 @@ export default function NewGamePage() {
         Plano Free: até {PLAN_LIMITS.free.manualGames} jogos, guardados neste aparelho. Plano Plus: jogos ilimitados com backup na nuvem.
       </p>
       <Suspense>
-        <Checker contests={contestOptions(true)} names={modalityNames()} mode="save" />
+        <Checker contests={await contestOptions(true)} names={modalityNames()} mode="save" />
       </Suspense>
     </div>
   );

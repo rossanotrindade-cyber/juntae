@@ -54,7 +54,7 @@ function toIsoDate(d: string): string | null {
 
 const toInt = (v: unknown): number => (typeof v === "number" ? v : typeof v === "string" && /^\s*\d+\s*$/.test(v) ? Number(v) : NaN);
 
-export function normalize(raw: RawResult, fetchedAt: string): { contest?: Contest; errors: string[] } {
+export function normalize(raw: RawResult, fetchedAt: string, source: Contest["source"] = "fixture-demo"): { contest?: Contest; errors: string[] } {
   const errors: string[] = [];
   const modality = MODALITIES[raw.modality as ModalityId];
   if (!modality) return { errors: [`Modalidade desconhecida: ${raw.modality}`] };
@@ -92,7 +92,7 @@ export function normalize(raw: RawResult, fetchedAt: string): { contest?: Contes
     contest: {
       modality: modality.id, number, date: date!, status, segments, prizes,
       accumulated: !!prizes && prizes[0]?.winners === 0,
-      nextDraw: raw.nextDraw ?? null, source: "fixture-demo", fetchedAt, demo: true,
+      nextDraw: raw.nextDraw ?? null, source, fetchedAt, demo: source === "fixture-demo",
     },
   };
 }

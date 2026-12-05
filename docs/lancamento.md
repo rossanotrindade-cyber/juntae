@@ -27,9 +27,9 @@ Regra da Fase E: cada integração real só é ligada depois que o seu gate esti
 
 | Gate | Flag | O que o proprietário precisa obter |
 |---|---|---|
-| Marca e domínio | — | Busca de anterioridade no INPI para "Juntaê" e registro do domínio |
+| Marca e domínio | — | Registro do domínio (busca no INPI descartada pelo proprietário em 05/12/2026) |
 | Revisão jurídica | `bolaoCommercial` | Parecer sobre o posicionamento, o atendimento do Bolão do Dia, 18+, termos e privacidade |
-| Fonte de resultados | `realResults` | Permissão documentada para usar os dados de loterias.caixa.gov.br |
+| Fonte de resultados | `realResults` | **Ligado (05/12/2026).** Decisão do proprietário: usar só a informação pública do portal da Caixa, sem pedido de autorização. Ver [operacao.md](operacao.md#resultados-reais) |
 | Assinatura do app | `realCheckout` | Autorização escrita da Perfect Pay para vender a assinatura de um app de análises |
 | Código por WhatsApp | `realOtp` | Conta Twilio com Verify e aprovação do canal WhatsApp |
 | Leitura de comprovantes | `realOcr` | Escolha do provedor de OCR e comprovantes reais autorizados para teste |

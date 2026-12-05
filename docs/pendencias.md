@@ -6,9 +6,9 @@
 
 | Gate | Afeta | Situação |
 |---|---|---|
-| Busca INPI e domínio para "Juntaê" | Publicação comercial | Não iniciado (nome aprovado só como nome de trabalho) |
+| Domínio para "Juntaê" | Publicação comercial | Não iniciado. Busca no INPI descartada pelo proprietário (05/12/2026) |
 | Revisão jurídica: posicionamento como app de análises, atendimento do Bolão do Dia, dados, 18+ | Módulo comercial do Bolão, termos, privacidade | Não iniciado — flag `bolaoCommercial` desligada |
-| Permissão documentada de uso da fonte oficial (loterias.caixa.gov.br) | Ingestão real de resultados | Não iniciado — só fixtures fictícias |
+| Fonte de resultados | Ingestão real | **Em operação** com a informação pública da Caixa (decisão do proprietário, 05/12/2026, sem pedido de autorização). Super Sete fora do ar na fonte (HTTP 500) em 05/12: segue com dados fictícios até voltar. Revisão jurídica fica para depois |
 | Autorização escrita Perfect Pay para a **assinatura do app** (descrevendo o produto como app de análises que não realiza apostas, mencionando o atendimento do Bolão) | Checkout e webhook reais | Não iniciado — flag `realCheckout` desligada |
 | Aprovação de política do provedor de OTP por WhatsApp (Twilio Verify recomendado) | Cadastro real | Não iniciado — flag `realOtp` desligada |
 | Testes com comprovantes reais autorizados | OCR real | Não iniciado — flag `realOcr` desligada |
@@ -19,7 +19,7 @@
 Detalhe por modalidade em [regras-modalidades.md](regras-modalidades.md).
 
 - Faixas de aposta (mínimo/máximo de números por modalidade), preços e faixas de premiação vigentes. As fixtures usam apenas a **estrutura do sorteio**; os nomes de faixa são aproximados.
-- Lista oficial de times da Timemania (as fixtures usam "Clube Fictício nº N").
+- Lista oficial de times da Timemania (as fixtures usam "Clube Fictício nº N"; a fonte pública traz só o **nome** do time sorteado, que é guardado e exibido como veio).
 - Dias e horários de sorteio por modalidade (as datas das fixtures são espaçadas artificialmente).
 - Regras de Teimosinha e de concursos especiais.
 

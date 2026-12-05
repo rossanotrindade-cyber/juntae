@@ -49,5 +49,13 @@ Ver [push.md](push.md) e [seguranca.md](seguranca.md): Web Push real com chaves 
 ## Parte 4 — prontidão do ambiente
 Admin > Configurações ganhou o quadro "Prontidão do ambiente" (`src/server/admin/readiness.ts`): banco, segredo de login, primeiro admin, Web Push, modo do site e webhook de assinatura, cada um com situação (pronto, atenção, pendente) e quem resolve. Nenhum valor é enviado ao navegador, nem mascarado (teste unitário confere). Quando o segredo de login não é próprio, o quadro oferece gerar um `AUTH_SECRET` no navegador (48 bytes aleatórios, nada passa pelo servidor). `NEXT_PUBLIC_APP_ENV=production` só depois da Twilio: sem isso o código de verificação precisa aparecer na tela para alguém conseguir entrar.
 
+## Parte 5 — resultados reais (informação pública da Caixa)
+Decisão do proprietário (05/12/2026): usar só a informação pública do portal de loterias da Caixa, sem login, chave nem pedido de autorização. Detalhes de operação em [operacao.md](operacao.md#resultados-reais).
+- Coletor `src/server/results/caixa.ts` (mesmo JSON público que alimenta a página da Caixa), com tempo limite, novas tentativas espaçadas e poucas requisições por execução. Tudo passa por `normalize()` + validação do sorteio; o que não bater é rejeitado e registrado.
+- Guardado nas tabelas já existentes (`contests`, `draw_segments`, `prize_tiers`, `ingestion_runs`); sem migration nova. Um resultado nunca regride (rateio publicado não volta a pendente) e números diferentes de um concurso já guardado **não** sobrescrevem: viram conflito para a equipe.
+- Busca automática a cada hora (Vercel Cron, `/api/cron/resultados`) e botão "Buscar resultados agora" em Admin > Resultados. Aviso de resultado só para o concurso mais recente que acabou de ter rateio.
+- Se a fonte falhar, as telas mostram o último resultado guardado; sem nenhum resultado real, a modalidade usa a base fictícia, sempre marcada como fictícia.
+- Evidências: suíte "resultados reais" em `tests/unit/persistencia.test.ts` (memória, PGlite e Postgres 16) com amostra real capturada em 05/12/2026 (`src/server/results/amostra-caixa-2026-12-05.json`).
+
 ## Próximas partes (dependem de gates externos)
-Ver [lancamento.md](lancamento.md): Perfect Pay (assinatura real), Twilio Verify (código por WhatsApp), OCR real, permissão da fonte de resultados, revisão jurídica, INPI e domínio.
+Ver [lancamento.md](lancamento.md): Perfect Pay (assinatura real), Twilio Verify (código por WhatsApp), OCR real, revisão jurídica e domínio.

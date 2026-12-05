@@ -3,12 +3,13 @@
  * Telefones sempre mascarados; nenhum número de jogo sai daqui.
  */
 import { MODALITY_LIST, MODALITIES, type ModalityId } from "@/domain/modalities";
-import { CONTESTS, FIXTURE_FETCHED_AT } from "@/fixtures/contests";
+import { history as historyOf } from "@/server/results/view";
+import { runResultsSync } from "@/server/results/run";
 import { AwardLedger, checkGame, type Game } from "@/domain/games";
 import { PLAN_LIMITS, PLUS_PRICES } from "@/domain/plans";
 import { authService } from "@/server/auth/service";
 import { maskPhone } from "@/server/auth/phone";
-import { analytics, auditLog, chatService, gameStore, notifications, poolStore, scanQuota, settingsStore, staffDirectory, subscriptions } from "@/server/context";
+import { analytics, auditLog, chatService, gameStore, notifications, poolStore, resultsRepo, scanQuota, settingsStore, staffDirectory, subscriptions } from "@/server/context";
 import { SUB_STATUS_LABEL } from "@/server/billing/subscriptions";
 import { STATE_LABEL } from "@/server/chat/service";
 import { can, isStaffRole, MODULE_PERMISSION, ROLE_LABEL, type Permission, type StaffRole } from "./staff";
@@ -26,16 +27,18 @@ const DAY = 86_400_000;
 
 function period(days: number) { const to = Date.now() + 1; return { from: to - days * DAY, to, days }; }
 
-function resultsStatus() {
-  return MODALITY_LIST.map((m) => {
-    const list = CONTESTS[m.id];
-    const latest = list[list.length - 1]!;
+async function resultsStatus() {
+  const [run] = await resultsRepo().lastRuns(1);
+  return Promise.all(MODALITY_LIST.map(async (m) => {
+    const list = await historyOf(m.id);
+    const latest = list[0]!;
+    const errors = (run?.errors ?? []).filter((e) => e.modality === m.id).map((e) => `${e.contest ? `#${e.contest}: ` : ""}${e.message}`);
     return {
-      modality: m.id, name: m.name, latest: latest.number, status: latest.status, lastSync: FIXTURE_FETCHED_AT,
+      modality: m.id, name: m.name, latest: latest.number, status: latest.status, lastSync: latest.fetchedAt,
       pendingPrizes: list.filter((c) => c.status === "awaiting-prizes" || !c.prizes).length,
-      lastRun: "ok" as const, errors: [] as string[], source: "fixture-demo",
+      lastRun: errors.length ? ("error" as const) : ("ok" as const), errors, source: latest.source,
     };
-  });
+  }));
 }
 
 export async function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams): Promise<Out> {
@@ -49,7 +52,7 @@ export async function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams)
         period: p.days, activeUsers: await analytics().activeUsers(p.from, p.to), users: users.length,
         subscribers: users.filter((u) => u.plan === "plus").length,
         funnel: await analytics().funnel(p.from, p.to), support: await chatService().stats(),
-        source: { ok: resultsStatus().every((r) => r.lastRun === "ok"), lastSync: FIXTURE_FETCHED_AT, kind: "fixture-demo" },
+        source: await (async () => { const st = await resultsStatus(); const real = st.filter((r) => r.source === "caixa"); return { ok: st.every((r) => r.lastRun === "ok"), lastSync: (real.length ? real : st).map((r) => r.lastSync).sort().at(-1), kind: real.length ? "caixa" : "fixture-demo" }; })(),
       });
     }
     case "usuarios": {
@@ -96,7 +99,7 @@ export async function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams)
         supervisor: actor.supervisor,
       });
     }
-    case "resultados": return ok({ modalities: resultsStatus(), canReprocess: can(ctx.role, "results.reprocess"), runs: (await auditLog().list({ entity: "results" }, 20)) });
+    case "resultados": return ok({ modalities: await resultsStatus(), canReprocess: can(ctx.role, "results.reprocess"), runs: (await auditLog().list({ entity: "results" }, 20)), syncs: await resultsRepo().lastRuns(5) });
     case "custos": return ok({ lines: costReport({ ocr: await scanQuota().completedInPeriod(), otp: await auth.otpSentCount(), push: 0 }), note: "Valores unitários e orçamentos fictícios até os contratos reais." });
     case "configuracoes": {
       const s = settingsStore();
@@ -167,10 +170,11 @@ export async function moduleAction(mod: string, ctx: AdminCtx, body: Record<stri
       const modality = String(body.modality ?? "") as ModalityId;
       if (!MODALITIES[modality]) return err(400, "invalid_request");
       const ledger = new AwardLedger();
+      const list = await historyOf(modality);
       let checked = 0, added = 0;
       for (const userId of new Set((await authService().listProfiles()).map((p) => p.id))) {
         for (const g of (await gameStore().list(userId)).map((x) => x.game).filter((x): x is Game => !!x && x.modality === modality)) {
-          for (const c of checkGame(g, (n) => CONTESTS[modality].find((k) => k.number === n))) { added += ledger.apply(c).added; checked++; }
+          for (const c of checkGame(g, (n) => list.find((k) => k.number === n))) { added += ledger.apply(c).added; checked++; }
         }
       }
       await audit("results.reprocessed", "results", modality, { checked, awards: added });
@@ -181,13 +185,18 @@ export async function moduleAction(mod: string, ctx: AdminCtx, body: Record<stri
       if (!(await settingsStore().get()).adjustable.resultNotifications) return err(409, "disabled", "Notificações desligadas nas configurações");
       const modality = String(body.modality ?? "") as ModalityId;
       if (!MODALITIES[modality]) return err(400, "invalid_request");
-      const list = CONTESTS[modality];
-      const latest = [...list].reverse().find((c) => c.status === "published" || c.status === "awaiting-prizes");
+      const latest = (await historyOf(modality)).find((c) => c.status === "published" || c.status === "awaiting-prizes");
       if (!latest) return err(409, "nothing_published");
       const list2 = await notifications().notifyPublishedList(modality, MODALITIES[modality].name, latest.number);
       const devices = await deliver(notifications(), pushSender(), list2);
       await audit("results.notified", "results", modality, { contest: latest.number, sent: list2.length, devices });
       return ok({ contest: latest.number, sent: list2.length, devices });
+    }
+    case "resultados:buscar": {
+      const denied = need(ctx, "results.reprocess"); if (denied) return denied;
+      const r = await runResultsSync(`user:${ctx.userId}`);
+      if (r.skipped) return err(409, "disabled", "Resultados reais desligados");
+      return ok({ counts: r.counts, published: r.published, notified: r.notified, errors: r.errors });
     }
     case "configuracoes:salvar": {
       const denied = need(ctx, "settings.manage"); if (denied) return denied;

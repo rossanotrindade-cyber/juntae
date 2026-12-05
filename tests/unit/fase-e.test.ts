@@ -107,7 +107,7 @@ describe("prontidão do ambiente", () => {
   it("produção configurada: tudo pronto e nenhum segredo vaza no texto", async () => {
     vi.stubEnv("BOOTSTRAP_ADMIN_PHONES", "(51) 98765-1111");
     const { environmentReadiness } = await import("@/server/admin/readiness");
-    const env = { POSTGRES_URL: "postgres://u:senha-super@h/db", AUTH_SECRET: "s".repeat(64), NEXT_PUBLIC_APP_ENV: "production", BILLING_WEBHOOK_SECRET: "whsec-xyz", ...VAPID };
+    const env = { POSTGRES_URL: "postgres://u:senha-super@h/db", AUTH_SECRET: "s".repeat(64), CRON_SECRET: "k".repeat(40), NEXT_PUBLIC_APP_ENV: "production", BILLING_WEBHOOK_SECRET: "whsec-xyz", ...VAPID };
     const items = environmentReadiness(env);
     expect(items.every((i) => i.status === "ok")).toBe(true);
     const text = JSON.stringify(items);

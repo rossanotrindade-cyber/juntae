@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { getModality } from "@/domain/modalities";
 import { validateEntry, type GameEntry } from "@/domain/checking";
 import { checkGame, aggregateStatus, STATUS_LABEL, type Game } from "@/domain/games";
-import { CONTESTS } from "@/fixtures/contests";
+import { history } from "@/server/results/view";
 import { json, readJson, sameOrigin } from "@/server/http";
 
 /**
@@ -16,8 +16,9 @@ export async function POST(req: NextRequest) {
   if (!modality || !body?.entry) return json({ error: "invalid_request", message: "Informe modalidade e jogo" }, 400);
   const errors = validateEntry(modality.id, body.entry);
   if (errors.length) return json({ error: "invalid_entry", errors }, 422);
-  const list = CONTESTS[modality.id];
-  const latest = list[list.length - 1]!.number;
+  const list = await history(modality.id);
+  const latest = list[0]!.number;
+  const demo = list[0]!.demo;
   const game: Game = {
     id: "avulso", modality: modality.id, entry: body.entry,
     firstContest: Number.isInteger(body.firstContest) ? body.firstContest! : latest,
@@ -25,10 +26,10 @@ export async function POST(req: NextRequest) {
   };
   const checks = checkGame(game, (n) => list.find((c) => c.number === n));
   return json({
-    demo: true,
+    demo,
     status: aggregateStatus(checks),
     statusLabel: STATUS_LABEL[aggregateStatus(checks)],
     checks: checks.map((c) => ({ contest: c.contest, status: c.status, statusLabel: STATUS_LABEL[c.status], matched: c.result?.matched ?? null, awards: c.awards })),
-    notice: "Resultado indicativo com dados fictícios. Não comprova posse do bilhete nem direito a prêmio.",
+    notice: demo ? "Resultado indicativo com dados fictícios. Não comprova posse do bilhete nem direito a prêmio." : "Resultado indicativo com base nos resultados públicos da Caixa. Não comprova posse do bilhete nem direito a prêmio: confira sempre na fonte oficial.",
   });
 }

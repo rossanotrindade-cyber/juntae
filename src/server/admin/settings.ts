@@ -5,7 +5,7 @@
 import { FEATURE_FLAGS, type FeatureFlag } from "@/domain/feature-flags";
 import type { Sql } from "../db/sql";
 
-export const GATED_FLAGS: FeatureFlag[] = ["bolaoCommercial", "realCheckout", "realOtp", "realOcr", "realResults", "phase2"];
+export const GATED_FLAGS: FeatureFlag[] = ["bolaoCommercial", "realCheckout", "realOtp", "realOcr", "phase2"];
 
 export interface OperatingWindow { weekday: number; open: string; close: string } // 0 = domingo, horário de Brasília
 

@@ -21,11 +21,11 @@ export function ContestCard({ contest }: { contest: Contest }) {
       </div>
       <DrawView modality={contest.modality} segments={contest.segments} compact />
       {contest.status === "published" && contest.accumulated && (
-        <p className="small" style={{ margin: "10px 0 0" }}><strong>Acumulou</strong> na faixa principal (fictício).</p>
+        <p className="small" style={{ margin: "10px 0 0" }}><strong>Acumulou</strong> na faixa principal{contest.demo ? " (fictício)" : ""}.</p>
       )}
       {contest.nextDraw && (
         <p className="muted small" style={{ margin: "10px 0 0" }}>
-          Próximo: {formatCivilDate(contest.nextDraw.date)} · estimativa fictícia {formatBRL(contest.nextDraw.estimatedPrize)}
+          Próximo: {formatCivilDate(contest.nextDraw.date)}{contest.nextDraw.estimatedPrize > 0 && <> · estimativa{contest.demo ? " fictícia" : ""} {formatBRL(contest.nextDraw.estimatedPrize)}</>}
         </p>
       )}
       <div className="row" style={{ marginTop: 12 }}>
