@@ -10,7 +10,7 @@ export const maxDuration = 60;
 const MIN_INTERVAL_MS = 10 * 60_000;
 
 /**
- * Busca agendada dos resultados públicos (Vercel Cron, a cada hora). Com CRON_SECRET configurado,
+ * Busca agendada dos resultados públicos (Vercel Cron: 21h30, 22h30 e 23h30, depois dos sorteios, e 8h e 12h para o rateio que sai mais tarde; horário de Brasília). Com CRON_SECRET configurado,
  * só aceita a chamada com "Authorization: Bearer <CRON_SECRET>" (a Vercel envia sozinha). Sem ele,
  * aceita no máximo uma execução a cada 10 minutos, para ninguém usar o endereço para sobrecarregar a fonte.
  */
