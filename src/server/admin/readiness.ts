@@ -4,6 +4,7 @@
  */
 import { pushConfig } from "@/server/push/webpush";
 import { bootstrapPhones } from "./bootstrap";
+import { appEnv } from "@/server/auth/otp-adapter";
 
 export type ReadinessStatus = "ok" | "atencao" | "pendente";
 export interface ReadinessItem { key: string; label: string; status: ReadinessStatus; detail: string; who: "Rossano" | "Claude" | "—"; envVar?: string; generatorNote?: string }
@@ -31,13 +32,16 @@ export function environmentReadiness(env: Env = process.env): ReadinessItem[] {
     ? { key: "push", label: "Avisos no aparelho (Web Push)", status: "ok", detail: "Chaves VAPID válidas.", who: "—" }
     : { key: "push", label: "Avisos no aparelho (Web Push)", status: "pendente", detail: "Faltam as chaves VAPID (ou estão inválidas). A entrega fica simulada.", who: "Rossano" });
 
-  items.push(env.NEXT_PUBLIC_APP_ENV === "production"
-    ? { key: "appenv", label: "Modo do site", status: "ok", detail: "Produção: código de verificação não aparece na tela.", who: "—" }
-    : { key: "appenv", label: "Modo do site", status: "atencao", detail: "Modo de testes: o código de verificação aparece na tela, porque o envio por WhatsApp ainda espera a aprovação da Twilio. Mudar para produção só depois disso.", who: "Claude" });
+  const realOtp = env.OTP_PROVIDER === "twilio-verify";
+  items.push(appEnv(env) !== "production"
+    ? { key: "appenv", label: "Modo do site", status: "atencao", detail: "Modo de testes: o código de verificação aparece na tela. Nunca usar com clientes reais.", who: "Claude" }
+    : realOtp
+      ? { key: "appenv", label: "Modo do site", status: "ok", detail: "Produção: código enviado pelo WhatsApp, nunca na tela.", who: "—" }
+      : { key: "appenv", label: "Modo do site", status: "atencao", detail: "Produção protegida: o código nunca aparece na tela. Até o WhatsApp real (Twilio) ser ligado, novos logins ficam fechados; quem já entrou continua conectado.", who: "Claude" });
 
-  items.push(has("BILLING_WEBHOOK_SECRET")
+  items.push((env.BILLING_WEBHOOK_SECRET?.trim().length ?? 0) >= 32
     ? { key: "billing", label: "Assinatura (webhook)", status: "ok", detail: "Segredo do webhook configurado.", who: "—" }
-    : { key: "billing", label: "Assinatura (webhook)", status: "atencao", detail: "Só será necessário quando a Perfect Pay autorizar o checkout real. Até lá, a assinatura é simulada.", who: "Rossano" });
+    : { key: "billing", label: "Assinatura (webhook)", status: "atencao", detail: "Só será necessário quando a Perfect Pay autorizar o checkout real. Até lá, o webhook fica desligado e recusa qualquer evento.", who: "Rossano" });
 
   items.push((env.CRON_SECRET?.trim().length ?? 0) >= 32
     ? { key: "cron", label: "Busca automática de resultados (CRON_SECRET)", status: "ok", detail: "Só a Vercel consegue disparar a busca agendada.", who: "—" }

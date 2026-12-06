@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { authService } from "@/server/auth/service";
 import { appEnv } from "@/server/auth/otp-adapter";
+import { usingDatabase } from "@/server/context";
 import { json, readJson, sameOrigin } from "@/server/http";
 import { requireUser } from "@/server/session";
 
@@ -9,7 +10,8 @@ import { requireUser } from "@/server/session";
  * Inexistente em produção (404). Na Fase D o plano passa a vir só do webhook verificado do pagamento.
  */
 export async function POST(req: NextRequest) {
-  if (appEnv() === "production") return json({ error: "not_found" }, 404);
+  // VULN-02: qualquer site com banco (publicado) também recusa; só dev local em memória alterna o plano.
+  if (appEnv() === "production" || usingDatabase()) return json({ error: "not_found" }, 404);
   if (!sameOrigin(req)) return json({ error: "forbidden" }, 403);
   const u = await requireUser(req);
   if (!u.ok) return u.response;

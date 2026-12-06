@@ -14,7 +14,8 @@ import { requireUser } from "@/server/session";
 const last = new Map<string, string>();
 
 export async function POST(req: NextRequest) {
-  if (appEnv() === "production") return json({ error: "not_found" }, 404);
+  const secret = webhookSecret();
+  if (appEnv() === "production" || !secret) return json({ error: "not_found" }, 404);
   if (!sameOrigin(req)) return json({ error: "forbidden" }, 403);
   const u = await requireUser(req);
   if (!u.ok) return u.response;
@@ -22,7 +23,7 @@ export async function POST(req: NextRequest) {
   if (body?.replay) {
     const raw = last.get(u.profile.id);
     if (!raw) return u.finish(json({ error: "nothing_to_replay" }, 400));
-    const r = await handleWebhook(raw, signBody(webhookSecret(), raw));
+    const r = await handleWebhook(raw, signBody(secret, raw));
     return u.finish(json(r.ok ? { outcome: r.outcome } : { error: r.code }, r.ok ? 200 : r.status));
   }
   const svc = subscriptions();
@@ -37,6 +38,6 @@ export async function POST(req: NextRequest) {
     data: { checkoutRef: checkout.ref, subscriptionRef: sub?.ref ?? `sub_${checkout.ref.slice(3)}`, product: checkout.product, amount: product.amount, currency: product.currency },
   });
   last.set(u.profile.id, raw);
-  const r = await handleWebhook(raw, signBody(webhookSecret(), raw));
+  const r = await handleWebhook(raw, signBody(secret, raw));
   return u.finish(json(r.ok ? { outcome: r.outcome, status: r.subscription?.status } : { error: r.code }, r.ok ? 200 : r.status));
 }

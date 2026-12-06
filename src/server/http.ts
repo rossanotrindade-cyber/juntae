@@ -26,7 +26,7 @@ function assertNoPromise(v: unknown, depth = 0): void {
 }
 
 export function json(body: unknown, status = 200) {
-  if (process.env.NEXT_PUBLIC_APP_ENV !== "production") assertNoPromise(body);
+  if (appEnv() !== "production") assertNoPromise(body);
   return NextResponse.json(body, { status, headers: { "cache-control": "no-store" } });
 }
 

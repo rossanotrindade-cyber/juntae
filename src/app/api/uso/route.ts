@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { PLAN_LIMITS } from "@/domain/plans";
-import { gameStore, scanQuota } from "@/server/context";
+import { gameStore, scanQuota, usingDatabase } from "@/server/context";
 import { appEnv } from "@/server/auth/otp-adapter";
 import { json } from "@/server/http";
 import { requireUser } from "@/server/session";
@@ -19,6 +19,6 @@ export async function GET(req: NextRequest) {
     scans: { used: await scanQuota().used(u.profile.id), limit: PLAN_LIMITS[plan].scansPerMonth },
     games: { count: await gameStore().count(u.profile.id), limit: lim(PLAN_LIMITS[plan].manualGames) },
     statsWindow: lim(PLAN_LIMITS[plan].statsWindowContests),
-    devPlanToggle: appEnv() !== "production",
+    devPlanToggle: appEnv() !== "production" && !usingDatabase(),
   }));
 }
