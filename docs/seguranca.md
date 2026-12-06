@@ -1,5 +1,7 @@
 # Cabeçalhos de segurança
 
+> Auditoria completa de segurança (06/12/2026, Master Security Protocol V1.0): ver [`docs/seguranca/`](seguranca/01_AUDITORIA_SEGURANCA.md).
+
 Definidos em `next.config.ts`, para todas as rotas:
 
 | Cabeçalho | Valor | Por quê |
