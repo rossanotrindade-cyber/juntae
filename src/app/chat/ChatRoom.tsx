@@ -7,7 +7,7 @@ import { StateView } from "@/components/StateView";
 
 type Msg = { id: string; author: "user" | "agent" | "system"; mine: boolean; text: string; at: string; attachment: string | null };
 type Conv = { id: string; poolTitle: string; state: string; stateLabel: string; userName?: string; agentId?: string | null };
-type Data = { conversation: Conv; messages: Msg[]; canClaim: boolean; canReply: boolean };
+type Data = { conversation: Conv; messages: Msg[]; contentHidden?: boolean; canClaim: boolean; canReply: boolean };
 type Agent = { id: string; name: string };
 
 /** Sala de conversa (cliente ou equipe). Atualiza por consulta periódica; Realtime do Supabase na Fase E. */
@@ -80,6 +80,7 @@ export function ChatRoom({ conversationId, agents }: { conversationId: string; a
       </div>
       {notice && <p className="demo-banner" role="status" style={{ margin: 0 }}>{notice}</p>}
       <ol className="card stack chat-log" aria-label="Mensagens" aria-live="polite" tabIndex={0}>
+        {data.contentHidden && <li className="muted small">Assuma a conversa para ver as mensagens. Na fila, só aparecem os dados para identificar o atendimento.</li>}
         {data.messages.map((m) => (
           <li key={m.id} className={`chat-msg chat-msg--${m.author}${m.mine ? " chat-msg--mine" : ""}`}>
             <span className="small muted">{m.author === "system" ? "Aviso" : m.mine ? "Você" : m.author === "agent" ? "Atendente" : "Cliente"} · {formatDateTimeBR(m.at)}</span>

@@ -4,6 +4,7 @@ import { json, sessionToken, setSessionCookie } from "./http";
 import { staffDirectory } from "./context";
 import { can, type Permission, type StaffRole } from "./admin/staff";
 import type { Actor } from "./chat/service";
+import { mfaSatisfied, proofCookieOf } from "./mfa/service";
 
 /** Exige sessão válida. Devolve o perfil e uma função para anexar o token rotacionado à resposta. */
 export async function requireUser(req: NextRequest): Promise<
@@ -26,13 +27,18 @@ export async function requireStaff(req: NextRequest, perm: Permission): Promise<
   if (!u.ok) return u;
   const role = await staffDirectory().roleOf(u.profile.id);
   if (!can(role, perm)) return { ok: false, response: u.finish(json({ error: "forbidden", message: "Acesso restrito à equipe autorizada" }, 403)) };
+  // Segundo fator obrigatório para a equipe (auditoria 06/12/2026, VULN-05)
+  if (!(await mfaSatisfied(u.profile.id, sessionToken(req), proofCookieOf(req)))) {
+    return { ok: false, response: u.finish(json({ error: "mfa_required", message: "Confirme o código do aplicativo autenticador", url: "/admin/seguranca" }, 403)) };
+  }
   return { ...u, role: role! };
 }
 
-/** Papel de chat do usuário atual. */
-export async function chatActor(profile: Profile): Promise<Actor> {
+/** Papel de chat do usuário atual. Poderes de equipe só com o segundo fator confirmado nesta sessão. */
+export async function chatActor(profile: Profile, req: NextRequest): Promise<Actor> {
   const role = await staffDirectory().roleOf(profile.id);
-  return { userId: profile.id, agent: can(role, "support.queue"), supervisor: can(role, "support.supervise") };
+  const staffOk = !!role && (await mfaSatisfied(profile.id, sessionToken(req), proofCookieOf(req)));
+  return { userId: profile.id, agent: staffOk && can(role, "support.queue"), supervisor: staffOk && can(role, "support.supervise") };
 }
 
 /** Plano efetivo para recursos pagos: visitante = free. */

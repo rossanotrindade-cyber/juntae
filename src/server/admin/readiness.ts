@@ -4,7 +4,7 @@
  */
 import { pushConfig } from "@/server/push/webpush";
 import { bootstrapPhones } from "./bootstrap";
-import { otpProviderKind, twilioConfig } from "@/server/auth/otp-adapter";
+import { appEnv, otpProviderKind, twilioConfig } from "@/server/auth/otp-adapter";
 
 export type ReadinessStatus = "ok" | "atencao" | "pendente";
 export interface ReadinessItem { key: string; label: string; status: ReadinessStatus; detail: string; who: "Rossano" | "Claude" | "—"; envVar?: string; generatorNote?: string }
@@ -39,16 +39,16 @@ export function environmentReadiness(env: Env = process.env): ReadinessItem[] {
       ? { key: "otp", label: "Código por WhatsApp (Twilio Verify)", status: "atencao", detail: "Chaves da Twilio configuradas. Falta ligar (OTP_PROVIDER=twilio-verify) depois do teste com um número real.", who: "Claude" }
       : { key: "otp", label: "Código por WhatsApp (Twilio Verify)", status: "pendente", detail: "Faltam TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN e TWILIO_VERIFY_SERVICE_SID (ou algum está em formato inválido). Até lá, o código é simulado.", who: "Rossano" });
 
-  const production = env.NEXT_PUBLIC_APP_ENV === "production";
-  items.push(production && otp === "twilio-verify"
-    ? { key: "appenv", label: "Modo do site", status: "ok", detail: "Produção: código de verificação não aparece na tela.", who: "—" }
-    : production
-      ? { key: "appenv", label: "Modo do site", status: "pendente", detail: "Produção sem a Twilio ligada: ninguém consegue receber o código para entrar. Ligue a Twilio ou volte ao modo de testes.", who: "Claude" }
-      : { key: "appenv", label: "Modo do site", status: "atencao", detail: "Modo de testes: o código de verificação aparece na tela. Mudar para produção só depois que o código por WhatsApp estiver ligado.", who: "Claude" });
+  const realOtp = otp === "twilio-verify";
+  items.push(appEnv(env) !== "production"
+    ? { key: "appenv", label: "Modo do site", status: "atencao", detail: "Modo de testes: o código de verificação aparece na tela. Nunca usar com clientes reais.", who: "Claude" }
+    : realOtp
+      ? { key: "appenv", label: "Modo do site", status: "ok", detail: "Produção: código enviado pelo WhatsApp, nunca na tela.", who: "—" }
+      : { key: "appenv", label: "Modo do site", status: "atencao", detail: "Produção protegida: o código nunca aparece na tela. Até o WhatsApp real (Twilio) ser ligado, novos logins ficam fechados; quem já entrou continua conectado.", who: "Claude" });
 
-  items.push(has("BILLING_WEBHOOK_SECRET")
+  items.push((env.BILLING_WEBHOOK_SECRET?.trim().length ?? 0) >= 32
     ? { key: "billing", label: "Assinatura (webhook)", status: "ok", detail: "Segredo do webhook configurado.", who: "—" }
-    : { key: "billing", label: "Assinatura (webhook)", status: "atencao", detail: "Só será necessário quando a Perfect Pay autorizar o checkout real. Até lá, a assinatura é simulada.", who: "Rossano" });
+    : { key: "billing", label: "Assinatura (webhook)", status: "atencao", detail: "Só será necessário quando a Perfect Pay autorizar o checkout real. Até lá, o webhook fica desligado e recusa qualquer evento.", who: "Rossano" });
 
   items.push((env.CRON_SECRET?.trim().length ?? 0) >= 32
     ? { key: "cron", label: "Busca automática de resultados (CRON_SECRET)", status: "ok", detail: "Só a Vercel consegue disparar a busca agendada.", who: "—" }

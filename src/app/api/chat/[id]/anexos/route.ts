@@ -14,7 +14,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   let file: File | null = null;
   try { const f = (await req.formData()).get("arquivo"); file = f instanceof File ? f : null; } catch { /* inválido */ }
   if (!file) return u.finish(json({ error: "invalid_request", message: "Envie a imagem no campo 'arquivo'" }, 400));
-  const r = await chatService().attach((await params).id, await chatActor(u.profile), new Uint8Array(await file.arrayBuffer()));
+  const r = await chatService().attach((await params).id, await chatActor(u.profile, req), new Uint8Array(await file.arrayBuffer()));
   if (!r.ok) return u.finish(json({ error: r.code, message: r.message }, r.status));
   return u.finish(json({ message: msgView(r.message, u.profile.id) }, 201));
 }

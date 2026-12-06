@@ -37,8 +37,11 @@ test.describe("cadastro e sessão", () => {
     await page.goto("/");
     await page.goto("/perfil");
     await expect(page.getByRole("heading", { name: "Olá, Ana Teste" })).toBeVisible();
-    await page.getByRole("button", { name: "Sair" }).click();
+    await page.getByRole("button", { name: "Sair", exact: true }).click();
+    // segurança: ao sair, dá para apagar os dados deste aparelho (aparelho compartilhado)
+    await page.getByRole("button", { name: "Sair e apagar dados deste aparelho" }).click();
     await expect(page.getByRole("link", { name: "Entrar ou criar conta" })).toBeVisible();
+    expect(await page.evaluate(async () => (await caches.keys()).filter((k) => k.includes("-pages")).length)).toBe(0);
     await page.reload();
     await expect(page.getByRole("link", { name: "Entrar ou criar conta" })).toBeVisible();
   });

@@ -10,7 +10,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const u = await requireUser(req);
   if (!u.ok) return u.response;
   const id = (await params).id;
-  const actor = await chatActor(u.profile);
+  const actor = await chatActor(u.profile, req);
   const body = await readJson<{ action?: string; toAgentId?: string }>(req);
   const chat = chatService();
   const c = await chat.get(id);

@@ -17,9 +17,19 @@ export interface OtpDelivery {
 
 type Env = Record<string, string | undefined>;
 
-export function appEnv(): "development" | "staging" | "production" {
-  const v = process.env.NEXT_PUBLIC_APP_ENV;
-  return v === "production" || v === "staging" ? v : "development";
+/**
+ * Ambiente lógico. FONTE ÚNICA para decisões de segurança (código na tela, ferramentas de dev,
+ * checkout simulado, segredos obrigatórios).
+ *
+ * Segurança (auditoria 06/12/2026, VULN-01): antes dependia só de NEXT_PUBLIC_APP_ENV, que não estava
+ * definido no site publicado — o site principal rodava como "desenvolvimento". Agora a própria Vercel
+ * decide: VERCEL_ENV=production é sempre produção, mesmo sem a variável manual (fail-closed).
+ */
+export function appEnv(env: Record<string, string | undefined> = process.env): "development" | "staging" | "production" {
+  const v = env.NEXT_PUBLIC_APP_ENV;
+  if (v === "production" || env.VERCEL_ENV === "production") return "production";
+  if (v === "staging" || env.VERCEL_ENV === "preview") return "staging";
+  return "development";
 }
 
 export interface TwilioConfig { accountSid: string; authToken: string; serviceSid: string; channel: "whatsapp" | "sms" }

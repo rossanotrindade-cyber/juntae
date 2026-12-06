@@ -26,7 +26,7 @@ function assertNoPromise(v: unknown, depth = 0): void {
 }
 
 export function json(body: unknown, status = 200) {
-  if (process.env.NEXT_PUBLIC_APP_ENV !== "production") assertNoPromise(body);
+  if (appEnv() !== "production") assertNoPromise(body);
   return NextResponse.json(body, { status, headers: { "cache-control": "no-store" } });
 }
 
@@ -52,6 +52,7 @@ export function setSessionCookie(res: NextResponse, token: string) {
 
 export function clearSessionCookie(res: NextResponse) {
   res.cookies.set(AUTH_POLICY.session.cookieName, "", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 0 });
+  res.cookies.set("jt_mfa", "", { httpOnly: true, sameSite: "strict", path: "/", maxAge: 0 });
 }
 
 export function sessionToken(req: NextRequest): string | undefined {

@@ -3,7 +3,12 @@ import { webhookSecret } from "./subscriptions";
 
 /** Processa um webhook (rota pública e simulador de dev usam o mesmo caminho). */
 export async function handleWebhook(raw: string, signature: string | null) {
-  const r = await subscriptions().process(raw, signature, webhookSecret());
+  const secret = webhookSecret();
+  if (!secret) {
+    await auditLog().record({ actor: "provider:webhook", action: "webhook.rejected", entity: "webhook", entityId: "-", details: { code: "not_configured" } });
+    return { ok: false as const, status: 503, code: "not_configured" };
+  }
+  const r = await subscriptions().process(raw, signature, secret);
   if (!r.ok) {
     await auditLog().record({ actor: "provider:webhook", action: "webhook.rejected", entity: "webhook", entityId: "-", details: { code: r.code } });
     return r;

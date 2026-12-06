@@ -14,6 +14,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { PLUS_PRICES, type Billing } from "@/domain/plans";
 import type { Sql } from "../db/sql";
+import { appEnv } from "../auth/otp-adapter";
 
 export const PRODUCTS = {
   "juntae-plus-mensal": { billing: "monthly" as Billing, amount: PLUS_PRICES.monthly.amount, currency: "BRL", months: 1 },
@@ -47,11 +48,20 @@ export function signBody(secret: string, body: string) {
   return createHmac("sha256", secret).update(body).digest("hex");
 }
 
-export function webhookSecret(): string {
-  const s = process.env.BILLING_WEBHOOK_SECRET;
-  if (s) return s;
-  if (process.env.NEXT_PUBLIC_APP_ENV === "production") throw new Error("BILLING_WEBHOOK_SECRET ausente em produção");
-  return "dev-only-mock-webhook-secret";
+/** Segredo fixo, público no repositório: SÓ para o simulador local, nunca em site publicado. */
+const DEV_ONLY_SECRET = "dev-only-mock-webhook-secret";
+
+/**
+ * Segredo do webhook. null = webhook desligado (recusa tudo).
+ * Segurança (auditoria 06/12/2026, VULN-03): antes, sem BILLING_WEBHOOK_SECRET, o site publicado aceitava
+ * eventos assinados com o segredo fixo acima, que está no código-fonte. Agora só desenvolvimento local
+ * sem banco usa o segredo de teste; em qualquer site publicado o segredo próprio (≥ 32) é obrigatório.
+ */
+export function webhookSecret(env: Record<string, string | undefined> = process.env): string | null {
+  const s = env.BILLING_WEBHOOK_SECRET?.trim();
+  if (s && s.length >= 32 && s !== DEV_ONLY_SECRET) return s;
+  const published = appEnv(env) !== "development" || !!(env.POSTGRES_URL || env.DATABASE_URL);
+  return published ? null : DEV_ONLY_SECRET;
 }
 
 const addMonths = (iso: number, m: number) => { const d = new Date(iso); d.setUTCMonth(d.getUTCMonth() + m); return d.toISOString(); };

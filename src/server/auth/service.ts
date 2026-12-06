@@ -12,7 +12,7 @@
 import { AUTH_POLICY, LEGAL_VERSIONS } from "./policy";
 import { hmac, randomCode, randomToken, safeEqual } from "./crypto";
 import { normalizeBrazilianWhatsApp } from "./phone";
-import { createOtpDelivery, exposeDevCode, MockOtpDelivery, type OtpDelivery } from "./otp-adapter";
+import { appEnv, createOtpDelivery, exposeDevCode, MockOtpDelivery, type OtpDelivery } from "./otp-adapter";
 import { MemoryAuthRepo, PgAuthRepo, type AuthRepo } from "./repo";
 import { db } from "../db/sql";
 
@@ -66,6 +66,12 @@ export class AuthService {
   }
 
   async start(phoneInput: string, ip: string): Promise<{ ok: true; masked: string; devCode?: string } | AuthError> {
+    // VULN-01: com o envio simulado, o código só existe na tela. Em produção isso daria acesso a
+    // QUALQUER conta só pelo número. Fail-closed: sem provedor real, ninguém recebe código novo
+    // (quem já está conectado continua). Volta sozinho quando o WhatsApp real estiver ligado.
+    if (this.delivery.kind === "mock" && appEnv() === "production") {
+      return fail("otp_unavailable", "Entrar com código está temporariamente indisponível. Quem já entrou continua conectado.", 503);
+    }
     const phone = normalizeBrazilianWhatsApp(phoneInput);
     if (!phone.ok) return fail("invalid_phone", phone.error);
     const now = this.clock();
@@ -257,6 +263,10 @@ export class AuthService {
   async startPhoneChange(userId: string, phoneInput: string, ip: string) {
     const phone = normalizeBrazilianWhatsApp(phoneInput);
     if (!phone.ok) return fail("invalid_phone", phone.error);
+    // VULN-06: a resposta "já tem cadastro" revelaria quem é cliente. Limite por conta antes da consulta.
+    const key = `phone-change:${userId}`;
+    if (await this.rateLimited(key, AUTH_POLICY.otp.maxSendsPerPhonePerHour)) return fail("rate_limited", "Muitas tentativas. Tente novamente mais tarde", 429);
+    await this.repo.addSend(key, this.clock());
     const owner = await this.repo.profileIdByPhone(phone.e164);
     if (owner === userId) return fail("same_phone", "Este já é o seu número");
     if (owner) return fail("phone_taken", "Este número já tem cadastro. Use outro número", 409);

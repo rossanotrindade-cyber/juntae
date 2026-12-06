@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthService } from "@/server/auth/service";
 import { createOtpDelivery, otpProviderKind, TwilioVerifyDelivery, type TwilioConfig } from "@/server/auth/otp-adapter";
 
@@ -18,6 +18,7 @@ function fakeTwilio(opts: { failSend?: boolean } = {}) {
 }
 
 describe("Twilio Verify (desligado por padrão)", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
   it("só liga com OTP_PROVIDER e as três chaves em formato válido", () => {
     expect(otpProviderKind({})).toBe("mock");
     expect(otpProviderKind({ ...ENV, OTP_PROVIDER: undefined })).toBe("mock");
@@ -50,6 +51,15 @@ describe("Twilio Verify (desligado por padrão)", () => {
     for (let i = 0; i < 5; i++) await auth.verify("(11) 98765-4321", "111111");
     expect(await auth.verify("(11) 98765-4321", "424242")).toMatchObject({ ok: false, code: "too_many_attempts" });
     expect(t.calls.filter((c) => c.url.endsWith("VerificationCheck")).length).toBeLessThanOrEqual(5);
+  });
+
+  it("em produção, o mock fecha novos logins e a Twilio reabre", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(await new AuthService().start("(11) 98765-4321", "1.1.1.1")).toMatchObject({ ok: false, code: "otp_unavailable" });
+    const auth = new AuthService(new TwilioVerifyDelivery(CFG, fakeTwilio().http));
+    const started = await auth.start("(11) 98765-4321", "1.1.1.1");
+    expect(started).toMatchObject({ ok: true });
+    expect(started.ok && "devCode" in started).toBe(false);
   });
 
   it("falha da Twilio no envio vira mensagem amigável e não bloqueia novo pedido", async () => {

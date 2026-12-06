@@ -348,9 +348,12 @@ function Staff({ data, act }: P) {
   return (
     <>
       <Card title="Equipe">
-        <Table label="Equipe" head={["Nome", "Papel", "Situação", "Concedido em", ""]}
-          rows={data.staff.map((m: Data) => [m.name, m.roleLabel, m.active ? "Ativo" : "Removido", dt(m.grantedAt),
-            m.active ? <button key="r" type="button" className="btn btn--ghost" onClick={() => void act({ action: "revogar", userId: m.userId }, "Acesso removido.")}>Remover</button> : "—"])} />
+        <Table label="Equipe" head={["Nome", "Papel", "Situação", "Autenticador", "Concedido em", ""]}
+          rows={data.staff.map((m: Data) => [m.owner ? `${m.name} (proprietário)` : m.name, m.roleLabel, m.active ? "Ativo" : "Removido", m.mfa ? "Cadastrado" : "Pendente", dt(m.grantedAt),
+            <span key="a" className="chips">
+              {m.active && !m.owner && <button type="button" className="btn btn--ghost" onClick={() => void act({ action: "revogar", userId: m.userId }, "Acesso removido e sessões encerradas.")}>Remover</button>}
+              {data.isOwner && m.mfa && <button type="button" className="btn btn--ghost" onClick={() => void act({ action: "mfa_zerar", userId: m.userId }, "Autenticador zerado. A pessoa cadastra um novo no próximo acesso.")}>Zerar autenticador</button>}
+            </span>])} />
       </Card>
       <form className="card stack" onSubmit={(e) => { e.preventDefault(); void act({ action: "conceder", userId, role }, "Papel concedido."); }} aria-labelledby="grant">
         <h2 id="grant" style={{ margin: 0 }}>Conceder papel</h2>

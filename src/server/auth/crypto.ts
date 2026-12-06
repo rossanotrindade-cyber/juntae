@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { appEnv } from "./otp-adapter";
 
 /**
  * Segredo para HMAC de códigos e tokens. No ambiente lógico de produção é obrigatório (AUTH_SECRET).
@@ -14,10 +15,12 @@ function secret(): string {
   if (s && s.length >= 32) return s;
   const jwt = process.env.SUPABASE_JWT_SECRET;
   if (jwt && jwt.length >= 32) return (derived ??= createHmac("sha256", jwt).update("juntae:auth-secret:v1").digest("hex"));
-  if (process.env.NEXT_PUBLIC_APP_ENV === "production") {
+  if (appEnv() === "production") {
     throw new Error("AUTH_SECRET ausente ou curto (mínimo 32 caracteres)");
   }
-  devSecret ??= randomBytes(32).toString("hex");
+  // guardado no globalThis: o proxy e as rotas são pacotes separados e precisam do MESMO segredo
+  const gs = globalThis as unknown as { __juntaeDevSecret?: string };
+  devSecret ??= gs.__juntaeDevSecret ??= randomBytes(32).toString("hex");
   return devSecret;
 }
 
@@ -36,4 +39,9 @@ export function randomToken(bytes = 32): string {
 
 export function randomCode(length: number): string {
   return Array.from({ length }, () => randomInt(0, 10)).join("");
+}
+
+/** Chave de 32 bytes derivada do segredo do servidor para um uso específico (ex.: cifrar o segredo do autenticador). */
+export function deriveKey(label: string): Buffer {
+  return createHmac("sha256", secret()).update(`juntae:key:${label}`).digest();
 }
