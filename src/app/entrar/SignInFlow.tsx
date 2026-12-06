@@ -103,5 +103,6 @@ export function SignInFlow({ termsVersion, privacyVersion }: { termsVersion: str
 
 /** Evita redirecionamento aberto: só caminhos internos. */
 function safeNext(v: string | null): string {
-  return v && v.startsWith("/") && !v.startsWith("//") ? v : "/perfil";
+  // só caminhos internos: "//x", "/\\x" e caracteres de controle levariam para outro site (open redirect)
+  return v && v.startsWith("/") && !/^\/[\/\\]/.test(v) && !/[\u0000-\u001F\u007F]/.test(v) ? v : "/perfil";
 }

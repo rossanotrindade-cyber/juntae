@@ -70,6 +70,10 @@ describe("TOTP (RFC 6238)", () => {
     expect(sealed).not.toContain("JBSWY3DPEHPK3PXP");
     expect(openSecret(sealed)).toBe("JBSWY3DPEHPK3PXP");
     expect(openSecret(sealed.slice(0, -2) + "xx")).toBeNull();
+    // Etiqueta GCM truncada (4 bytes) é recusada, mesmo sendo prefixo da verdadeira.
+    const [v, iv, tag, enc] = sealed.split(".");
+    const curta = Buffer.from(tag ?? "", "base64url").subarray(0, 4).toString("base64url");
+    expect(openSecret([v, iv, curta, enc].join("."))).toBeNull();
   });
 });
 
