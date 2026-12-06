@@ -31,7 +31,7 @@ Regra da Fase E: cada integração real só é ligada depois que o seu gate esti
 | Revisão jurídica | `bolaoCommercial` | Parecer sobre o posicionamento, o atendimento do Bolão do Dia, 18+, termos e privacidade |
 | Fonte de resultados | `realResults` | **Ligado (05/12/2026).** Decisão do proprietário: usar só a informação pública do portal da Caixa, sem pedido de autorização. Ver [operacao.md](operacao.md#resultados-reais) |
 | Assinatura do app | `realCheckout` | Autorização escrita da Perfect Pay para vender a assinatura de um app de análises |
-| Código por WhatsApp | `realOtp` | Conta Twilio com Verify e aprovação do canal WhatsApp |
+| Código por WhatsApp | `OTP_PROVIDER` | Conta Twilio com Verify e aprovação do canal WhatsApp. Adaptador pronto; passos em [auth.md](auth.md#produção-gate) |
 | Leitura de comprovantes | `realOcr` | Escolha do provedor de OCR e comprovantes reais autorizados para teste |
 
 ## 3. Homologação antes de ligar cada flag

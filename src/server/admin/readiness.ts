@@ -4,6 +4,7 @@
  */
 import { pushConfig } from "@/server/push/webpush";
 import { bootstrapPhones } from "./bootstrap";
+import { otpProviderKind, twilioConfig } from "@/server/auth/otp-adapter";
 
 export type ReadinessStatus = "ok" | "atencao" | "pendente";
 export interface ReadinessItem { key: string; label: string; status: ReadinessStatus; detail: string; who: "Rossano" | "Claude" | "—"; envVar?: string; generatorNote?: string }
@@ -31,9 +32,19 @@ export function environmentReadiness(env: Env = process.env): ReadinessItem[] {
     ? { key: "push", label: "Avisos no aparelho (Web Push)", status: "ok", detail: "Chaves VAPID válidas.", who: "—" }
     : { key: "push", label: "Avisos no aparelho (Web Push)", status: "pendente", detail: "Faltam as chaves VAPID (ou estão inválidas). A entrega fica simulada.", who: "Rossano" });
 
-  items.push(env.NEXT_PUBLIC_APP_ENV === "production"
+  const otp = otpProviderKind(env);
+  items.push(otp === "twilio-verify"
+    ? { key: "otp", label: "Código por WhatsApp (Twilio Verify)", status: "ok", detail: "Ligado: a Twilio envia e confere o código.", who: "—" }
+    : twilioConfig(env)
+      ? { key: "otp", label: "Código por WhatsApp (Twilio Verify)", status: "atencao", detail: "Chaves da Twilio configuradas. Falta ligar (OTP_PROVIDER=twilio-verify) depois do teste com um número real.", who: "Claude" }
+      : { key: "otp", label: "Código por WhatsApp (Twilio Verify)", status: "pendente", detail: "Faltam TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN e TWILIO_VERIFY_SERVICE_SID (ou algum está em formato inválido). Até lá, o código é simulado.", who: "Rossano" });
+
+  const production = env.NEXT_PUBLIC_APP_ENV === "production";
+  items.push(production && otp === "twilio-verify"
     ? { key: "appenv", label: "Modo do site", status: "ok", detail: "Produção: código de verificação não aparece na tela.", who: "—" }
-    : { key: "appenv", label: "Modo do site", status: "atencao", detail: "Modo de testes: o código de verificação aparece na tela, porque o envio por WhatsApp ainda espera a aprovação da Twilio. Mudar para produção só depois disso.", who: "Claude" });
+    : production
+      ? { key: "appenv", label: "Modo do site", status: "pendente", detail: "Produção sem a Twilio ligada: ninguém consegue receber o código para entrar. Ligue a Twilio ou volte ao modo de testes.", who: "Claude" }
+      : { key: "appenv", label: "Modo do site", status: "atencao", detail: "Modo de testes: o código de verificação aparece na tela. Mudar para produção só depois que o código por WhatsApp estiver ligado.", who: "Claude" });
 
   items.push(has("BILLING_WEBHOOK_SECRET")
     ? { key: "billing", label: "Assinatura (webhook)", status: "ok", detail: "Segredo do webhook configurado.", who: "—" }

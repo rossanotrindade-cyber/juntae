@@ -12,7 +12,7 @@
 import { AUTH_POLICY, LEGAL_VERSIONS } from "./policy";
 import { hmac, randomCode, randomToken, safeEqual } from "./crypto";
 import { normalizeBrazilianWhatsApp } from "./phone";
-import { exposeDevCode, MockOtpDelivery, type OtpDelivery } from "./otp-adapter";
+import { createOtpDelivery, exposeDevCode, MockOtpDelivery, type OtpDelivery } from "./otp-adapter";
 import { MemoryAuthRepo, PgAuthRepo, type AuthRepo } from "./repo";
 import { db } from "../db/sql";
 
@@ -76,13 +76,19 @@ export class AuthService {
     if (await this.rateLimited(`phone:${phone.e164}`, AUTH_POLICY.otp.maxSendsPerPhonePerHour) || await this.rateLimited(`ip:${ip}`, AUTH_POLICY.otp.maxSendsPerIpPerHour)) {
       return fail("rate_limited", "Muitas tentativas. Tente novamente mais tarde", 429);
     }
-    const code = randomCode(AUTH_POLICY.otp.length);
+    // Com a Twilio, ela gera e confere o código; guardamos só um marcador para validade, tentativas e uso único.
+    const code = this.delivery.managesCode ? "" : randomCode(AUTH_POLICY.otp.length);
+    try {
+      await this.delivery.send(phone.e164, code);
+    } catch {
+      return fail("send_failed", "Não foi possível enviar o código agora. Tente de novo em instantes", 502);
+    }
     await this.repo.increment("otp_sent");
-    await this.delivery.send(phone.e164, code);
-    await this.repo.putOtp(phone.e164, { codeHash: hmac(`otp:${phone.e164}:${code}`), expiresAt: now + AUTH_POLICY.otp.ttlMs, attempts: 0, sentAt: now });
+    const codeHash = this.delivery.managesCode ? `provider:${randomToken(16)}` : hmac(`otp:${phone.e164}:${code}`);
+    await this.repo.putOtp(phone.e164, { codeHash, expiresAt: now + AUTH_POLICY.otp.ttlMs, attempts: 0, sentAt: now });
     await this.repo.addSend(`phone:${phone.e164}`, now);
     await this.repo.addSend(`ip:${ip}`, now);
-    return { ok: true, masked: phone.masked, ...(exposeDevCode() ? { devCode: code } : {}) };
+    return { ok: true, masked: phone.masked, ...(exposeDevCode() && code ? { devCode: code } : {}) };
   }
 
   /** Confere o código (tentativas atômicas, uso único). Usado no login, na troca de número e na recuperação. */
@@ -98,7 +104,14 @@ export class AuthService {
     const rec = await this.repo.bumpOtpAttempts(phone.e164);
     if (!rec) return fail("no_code", "Peça um código primeiro");
     if (rec.attempts > AUTH_POLICY.otp.maxAttempts) { await this.repo.deleteOtp(phone.e164); return fail("too_many_attempts", "Tentativas esgotadas. Peça um novo código", 429); }
-    if (!/^\d{6}$/.test(String(code)) || !safeEqual(rec.codeHash, hmac(`otp:${phone.e164}:${code}`))) {
+    if (!/^\d{6}$/.test(String(code))) return fail("wrong_code", "Código incorreto", 401);
+    if (rec.codeHash.startsWith("provider:")) {
+      let approved = false;
+      try { approved = !!(await this.delivery.check?.(phone.e164, String(code))); } catch {
+        return fail("check_failed", "Não foi possível conferir o código agora. Tente de novo em instantes", 502);
+      }
+      if (!approved) return fail("wrong_code", "Código incorreto", 401);
+    } else if (!safeEqual(rec.codeHash, hmac(`otp:${phone.e164}:${code}`))) {
       return fail("wrong_code", "Código incorreto", 401);
     }
     if (!(await this.repo.consumeOtp(phone.e164, rec.codeHash))) return fail("no_code", "Peça um código primeiro"); // uso único
@@ -324,7 +337,7 @@ const g = globalThis as unknown as { __juntaeAuth?: AuthService };
 export function authService(): AuthService {
   if (!g.__juntaeAuth) {
     const sql = db();
-    g.__juntaeAuth = new AuthService(undefined, undefined, sql ? new PgAuthRepo(sql) : new MemoryAuthRepo());
+    g.__juntaeAuth = new AuthService(createOtpDelivery(), undefined, sql ? new PgAuthRepo(sql) : new MemoryAuthRepo());
   }
   return g.__juntaeAuth;
 }

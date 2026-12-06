@@ -96,26 +96,35 @@ describe("Web Push (VAPID)", () => {
 });
 
 describe("prontidão do ambiente", () => {
+  const TWILIO = { OTP_PROVIDER: "twilio-verify", TWILIO_ACCOUNT_SID: "AC" + "1".repeat(32), TWILIO_AUTH_TOKEN: "t".repeat(32), TWILIO_VERIFY_SERVICE_SID: "VA" + "2".repeat(32) };
   const VAPID = { VAPID_PUBLIC_KEY: "B" + "a".repeat(86), VAPID_PRIVATE_KEY: "c".repeat(43), VAPID_SUBJECT: "mailto:contato@juntae.app" };
   it("ambiente vazio: banco, login e push pendentes; nada de valores na saída", async () => {
     vi.stubEnv("BOOTSTRAP_ADMIN_PHONES", "");
     const { environmentReadiness } = await import("@/server/admin/readiness");
     const items = environmentReadiness({});
     const st = Object.fromEntries(items.map((i) => [i.key, i.status]));
-    expect(st).toMatchObject({ db: "pendente", auth: "pendente", push: "pendente", bootstrap: "atencao", appenv: "atencao", billing: "atencao" });
+    expect(st).toMatchObject({ db: "pendente", auth: "pendente", push: "pendente", bootstrap: "atencao", appenv: "atencao", billing: "atencao", otp: "pendente" });
   });
   it("produção configurada: tudo pronto e nenhum segredo vaza no texto", async () => {
     vi.stubEnv("BOOTSTRAP_ADMIN_PHONES", "(51) 98765-1111");
     const { environmentReadiness } = await import("@/server/admin/readiness");
-    const env = { POSTGRES_URL: "postgres://u:senha-super@h/db", AUTH_SECRET: "s".repeat(64), CRON_SECRET: "k".repeat(40), NEXT_PUBLIC_APP_ENV: "production", BILLING_WEBHOOK_SECRET: "whsec-xyz", ...VAPID };
+    const env = { POSTGRES_URL: "postgres://u:senha-super@h/db", AUTH_SECRET: "s".repeat(64), CRON_SECRET: "k".repeat(40), NEXT_PUBLIC_APP_ENV: "production", BILLING_WEBHOOK_SECRET: "whsec-xyz", ...VAPID, ...TWILIO };
     const items = environmentReadiness(env);
     expect(items.every((i) => i.status === "ok")).toBe(true);
     const text = JSON.stringify(items);
-    for (const v of [env.POSTGRES_URL, "senha-super", env.AUTH_SECRET, env.BILLING_WEBHOOK_SECRET, VAPID.VAPID_PRIVATE_KEY, VAPID.VAPID_PUBLIC_KEY, "98765"]) expect(text).not.toContain(v);
+    for (const v of [env.POSTGRES_URL, "senha-super", env.AUTH_SECRET, env.BILLING_WEBHOOK_SECRET, VAPID.VAPID_PRIVATE_KEY, VAPID.VAPID_PUBLIC_KEY, "98765", TWILIO.TWILIO_AUTH_TOKEN, TWILIO.TWILIO_ACCOUNT_SID, TWILIO.TWILIO_VERIFY_SERVICE_SID]) expect(text).not.toContain(v);
   });
   it("segredo derivado do Supabase é 'atenção' e AUTH_SECRET curto é 'pendente'", async () => {
     const { environmentReadiness } = await import("@/server/admin/readiness");
     expect(environmentReadiness({ SUPABASE_JWT_SECRET: "j".repeat(40) }).find((i) => i.key === "auth")?.status).toBe("atencao");
     expect(environmentReadiness({ AUTH_SECRET: "curto" }).find((i) => i.key === "auth")?.status).toBe("pendente");
+  });
+  it("Twilio: chaves sem OTP_PROVIDER pedem atenção; produção sem Twilio é pendente (ninguém entra)", async () => {
+    const { environmentReadiness } = await import("@/server/admin/readiness");
+    const { OTP_PROVIDER: _, ...keys } = TWILIO;
+    const st = (env: Record<string, string>) => Object.fromEntries(environmentReadiness(env).map((i) => [i.key, i.status]));
+    expect(st(keys)).toMatchObject({ otp: "atencao", appenv: "atencao" });
+    expect(st({ NEXT_PUBLIC_APP_ENV: "production" })).toMatchObject({ otp: "pendente", appenv: "pendente" });
+    expect(st({ ...TWILIO, TWILIO_VERIFY_SERVICE_SID: "errado" })).toMatchObject({ otp: "pendente" });
   });
 });
