@@ -18,6 +18,14 @@ import { environmentReadiness } from "./readiness";
 import { deliver, pushConfig, pushSender } from "@/server/push/webpush";
 import type { PoolInput } from "./pools";
 import type { Settings } from "./settings";
+import { bootstrapPhones } from "./bootstrap";
+import { mfaRepo, mfaStatus } from "@/server/mfa/service";
+
+/** Proprietário = telefone(s) em BOOTSTRAP_ADMIN_PHONES. Ninguém rebaixa, remove ou muda o proprietário. */
+async function isOwner(userId: string): Promise<boolean> {
+  const p = await authService().getProfile(userId);
+  return !!p && bootstrapPhones().has(p.phoneE164);
+}
 
 export interface AdminCtx { userId: string; role: StaffRole }
 type Out = { status: number; body: unknown };
@@ -57,6 +65,8 @@ export async function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams)
     }
     case "usuarios": {
       const term = (q.get("q") ?? "").trim().toLowerCase();
+      // consulta sensível auditada (sem o termo buscado: pode conter parte de telefone)
+      await auditLog().record({ actor: `user:${ctx.userId}`, action: "admin.users_viewed", entity: "profile", entityId: "*", details: { search: !!term } });
       const digits = term.replace(/\D/g, "");
       const list = users.filter((u) => !term || u.name.toLowerCase().includes(term) || (digits.length >= 4 && u.phoneE164.endsWith(digits))).slice(0, 50);
       return ok({
@@ -111,7 +121,10 @@ export async function moduleData(mod: string, ctx: AdminCtx, q: URLSearchParams)
     }
     case "permissoes":
       return ok({
-        staff: (await staffDirectory().list()).map((m) => ({ ...m, name: names.get(m.userId) ?? "—", roleLabel: ROLE_LABEL[m.role] })),
+        staff: await Promise.all((await staffDirectory().list()).map(async (m) => ({
+          ...m, name: names.get(m.userId) ?? "—", roleLabel: ROLE_LABEL[m.role], owner: await isOwner(m.userId), mfa: (await mfaStatus(m.userId)).enrolled,
+        }))),
+        isOwner: await isOwner(ctx.userId),
         roles: Object.entries(ROLE_LABEL).map(([id, label]) => ({ id, label })),
         audit: await auditLog().list(undefined, 30),
       });
@@ -209,17 +222,37 @@ export async function moduleAction(mod: string, ctx: AdminCtx, body: Record<stri
       const denied = need(ctx, "staff.manage"); if (denied) return denied;
       const userId = String(body.userId ?? "");
       if (!isStaffRole(body.role) || !(await authService().getProfile(userId))) return err(400, "invalid_request");
+      // VULN-04: ninguém altera o próprio papel; o proprietário é intocável; só o proprietário cria administradores
+      if (userId === ctx.userId) return err(409, "self_change", "Você não pode alterar o próprio papel");
+      if (await isOwner(userId)) return err(403, "owner_protected", "O papel do proprietário não pode ser alterado");
+      if (body.role === "admin" && !(await isOwner(ctx.userId))) return err(403, "owner_only", "Só o proprietário concede o papel de Administrador");
+      const before = await staffDirectory().roleOf(userId);
       await staffDirectory().grant(userId, body.role, ctx.userId);
-      await audit("staff.granted", "staff", userId, { role: body.role });
+      await audit("staff.granted", "staff", userId, { role: body.role, before });
       return ok({ status: "granted" });
     }
     case "permissoes:revogar": {
       const denied = need(ctx, "staff.manage"); if (denied) return denied;
       const userId = String(body.userId ?? "");
       if (userId === ctx.userId) return err(409, "self_revoke", "Você não pode remover o próprio acesso");
+      if (await isOwner(userId)) return err(403, "owner_protected", "O acesso do proprietário não pode ser removido");
+      const targetRole = await staffDirectory().roleOf(userId);
+      if (targetRole === "admin" && !(await isOwner(ctx.userId))) return err(403, "owner_only", "Só o proprietário remove um Administrador");
       if (!(await staffDirectory().revoke(userId))) return err(404, "not_found");
-      await audit("staff.revoked", "staff", userId);
+      // desligamento: encerra na hora todas as sessões e o segundo fator da pessoa removida
+      await authService().revokeAllSessions(userId);
+      await mfaRepo().remove(userId);
+      await audit("staff.revoked", "staff", userId, { sessionsRevoked: true });
       return ok({ status: "revoked" });
+    }
+    case "permissoes:mfa_zerar": {
+      const denied = need(ctx, "staff.manage"); if (denied) return denied;
+      if (!(await isOwner(ctx.userId))) return err(403, "owner_only", "Só o proprietário zera o autenticador de alguém");
+      const userId = String(body.userId ?? "");
+      if (!(await mfaRepo().remove(userId))) return err(404, "not_found", "Esta pessoa não tem autenticador cadastrado");
+      await authService().revokeAllSessions(userId);
+      await audit("staff.mfa_reset", "staff_mfa", userId, { sessionsRevoked: true });
+      return ok({ status: "reset" });
     }
   }
   return err(400, "invalid_action");

@@ -41,6 +41,13 @@ export function cleanText(s: unknown): string {
 export function canView(c: Conversation, a: Actor): boolean {
   return c.userId === a.userId || a.supervisor || (a.agent && (c.state === "aguardando" || c.agentId === a.userId));
 }
+/**
+ * Conteúdo completo (mensagens e anexos): dono, atendente RESPONSÁVEL ou supervisor. Na fila, o atendente
+ * vê só o necessário para assumir (nome, bolão, horário) — protocolo de segurança §13.
+ */
+export function canReadContent(c: Conversation, a: Actor): boolean {
+  return c.userId === a.userId || a.supervisor || (a.agent && c.agentId === a.userId);
+}
 function canWrite(c: Conversation, a: Actor): boolean {
   if (c.state === "encerrado") return false;
   return c.userId === a.userId || (a.agent && c.agentId === a.userId);
@@ -73,6 +80,7 @@ export class ChatService {
 
   /** Mensagens da conversa; zera o contador de não lidas de quem está lendo. */
   async messagesOf(c: Conversation, a: Actor) {
+    if (!canReadContent(c, a)) return [];
     if (c.userId === a.userId && c.unreadForUser) await this.repo.resetUnread(c.id, "user");
     else if (c.agentId === a.userId && c.unreadForAgent) await this.repo.resetUnread(c.id, "agent");
     return this.repo.messagesOf(c.id);
@@ -122,7 +130,7 @@ export class ChatService {
 
   async attachment(convId: string, attId: string, a: Actor): Promise<Attachment | null> {
     const c = await this.repo.getConversation(convId);
-    if (!c || !canView(c, a)) return null;
+    if (!c || !canReadContent(c, a)) return null;
     const att = await this.repo.getAttachment(attId);
     if (!att || att.conversationId !== c.id) return null;
     return att;
