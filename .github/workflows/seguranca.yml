@@ -45,7 +45,60 @@ jobs:
           path: sbom.cdx.json
           retention-days: 90
 
+  semgrep:
+    # Análise estática (SAST) que funciona em repositório privado de conta pessoal,
+    # onde o GitHub não oferece CodeQL. Falha o PR em achado de severidade ERROR;
+    # o relatório completo (todas as severidades) fica como artefato.
+    name: Análise estática (Semgrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: semgrep/semgrep:1.188.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Relatório completo
+        run: >-
+          semgrep scan --metrics=off --quiet
+          --config p/javascript --config p/typescript --config p/nodejs
+          --config p/react --config p/nextjs --config p/owasp-top-ten --config p/secrets
+          --exclude tests --exclude docs
+          --sarif --output semgrep.sarif || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: semgrep
+          path: semgrep.sarif
+          retention-days: 30
+      - name: Bloqueia achados graves
+        run: >-
+          semgrep scan --metrics=off
+          --config p/javascript --config p/typescript --config p/nodejs
+          --config p/react --config p/nextjs --config p/owasp-top-ten --config p/secrets
+          --exclude tests --exclude docs
+          --severity ERROR --error
+
+  segredos:
+    # Varredura de segredos em todo o histórico do git (o GitHub não oferece
+    # secret scanning em repositório privado de conta pessoal).
+    name: Segredos no histórico (Gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Gitleaks
+        run: >-
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1
+          git /repo --redact --no-banner --exit-code 1
+
   codeql:
+    # CodeQL só roda enquanto o repositório for público (em repositório privado
+    # de conta pessoal o GitHub não oferece code scanning).
+    if: ${{ !github.event.repository.private }}
     name: Análise estática (CodeQL)
     runs-on: ubuntu-latest
     timeout-minutes: 30
