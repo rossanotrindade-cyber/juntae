@@ -122,12 +122,12 @@ describe("VULN-03 · webhook de pagamento não aceita o segredo público do cód
 
 describe("credenciais e logs", () => {
   it("o pacote enviado ao navegador não contém credenciais nem segredos de teste (requer build)", async () => {
-    const { existsSync, readdirSync, readFileSync, statSync } = await import("node:fs");
+    const { existsSync, readdirSync, readFileSync } = await import("node:fs");
     const path = await import("node:path");
     const root = path.resolve(".next/static");
     if (!existsSync(root)) return; // sem build: coberto pelo CI após `next build`
     const files: string[] = [];
-    const walk = (d: string) => { for (const f of readdirSync(d)) { const p = path.join(d, f); if (statSync(p).isDirectory()) walk(p); else files.push(p); } };
+    const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else files.push(p); } };
     walk(root);
     expect(files.some((f) => f.endsWith(".map"))).toBe(false); // sem source maps públicos
     for (const f of files) {
@@ -137,10 +137,10 @@ describe("credenciais e logs", () => {
   });
 
   it("o código do servidor não escreve em log (nenhum console.*): códigos, tokens e telefones não vazam por logs", async () => {
-    const { readdirSync, readFileSync, statSync } = await import("node:fs");
+    const { readdirSync, readFileSync } = await import("node:fs");
     const path = await import("node:path");
     const hits: string[] = [];
-    const walk = (d: string) => { for (const f of readdirSync(d)) { const p = path.join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(p) && /console\.(log|info|warn|error|debug)\(/.test(readFileSync(p, "utf8"))) hits.push(p); } };
+    const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(p) && /console\.(log|info|warn|error|debug)\(/.test(readFileSync(p, "utf8"))) hits.push(p); } };
     walk(path.resolve("src"));
     expect(hits).toEqual([]);
   });
