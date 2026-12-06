@@ -72,8 +72,11 @@ export function openSecret(sealed: string): string | null {
   try {
     const [v, iv, tag, enc] = sealed.split(".");
     if (v !== "v1" || !iv || !tag || !enc) return null;
-    const d = createDecipheriv("aes-256-gcm", deriveKey("mfa-totp"), Buffer.from(iv, "base64url"));
-    d.setAuthTag(Buffer.from(tag, "base64url"));
+    const tagBuf = Buffer.from(tag, "base64url");
+    // Etiqueta de autenticação sempre com 16 bytes: impede aceitar etiqueta truncada (forjamento em GCM).
+    if (tagBuf.length !== 16) return null;
+    const d = createDecipheriv("aes-256-gcm", deriveKey("mfa-totp"), Buffer.from(iv, "base64url"), { authTagLength: 16 });
+    d.setAuthTag(tagBuf);
     return Buffer.concat([d.update(Buffer.from(enc, "base64url")), d.final()]).toString("utf8");
   } catch { return null; }
 }
