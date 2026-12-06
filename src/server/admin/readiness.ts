@@ -4,7 +4,7 @@
  */
 import { pushConfig } from "@/server/push/webpush";
 import { bootstrapPhones } from "./bootstrap";
-import { appEnv } from "@/server/auth/otp-adapter";
+import { appEnv, otpProviderKind, twilioConfig } from "@/server/auth/otp-adapter";
 
 export type ReadinessStatus = "ok" | "atencao" | "pendente";
 export interface ReadinessItem { key: string; label: string; status: ReadinessStatus; detail: string; who: "Rossano" | "Claude" | "—"; envVar?: string; generatorNote?: string }
@@ -32,7 +32,14 @@ export function environmentReadiness(env: Env = process.env): ReadinessItem[] {
     ? { key: "push", label: "Avisos no aparelho (Web Push)", status: "ok", detail: "Chaves VAPID válidas.", who: "—" }
     : { key: "push", label: "Avisos no aparelho (Web Push)", status: "pendente", detail: "Faltam as chaves VAPID (ou estão inválidas). A entrega fica simulada.", who: "Rossano" });
 
-  const realOtp = env.OTP_PROVIDER === "twilio-verify";
+  const otp = otpProviderKind(env);
+  items.push(otp === "twilio-verify"
+    ? { key: "otp", label: "Código por WhatsApp (Twilio Verify)", status: "ok", detail: "Ligado: a Twilio envia e confere o código.", who: "—" }
+    : twilioConfig(env)
+      ? { key: "otp", label: "Código por WhatsApp (Twilio Verify)", status: "atencao", detail: "Chaves da Twilio configuradas. Falta ligar (OTP_PROVIDER=twilio-verify) depois do teste com um número real.", who: "Claude" }
+      : { key: "otp", label: "Código por WhatsApp (Twilio Verify)", status: "pendente", detail: "Faltam TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN e TWILIO_VERIFY_SERVICE_SID (ou algum está em formato inválido). Até lá, o código é simulado.", who: "Rossano" });
+
+  const realOtp = otp === "twilio-verify";
   items.push(appEnv(env) !== "production"
     ? { key: "appenv", label: "Modo do site", status: "atencao", detail: "Modo de testes: o código de verificação aparece na tela. Nunca usar com clientes reais.", who: "Claude" }
     : realOtp

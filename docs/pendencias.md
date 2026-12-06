@@ -10,7 +10,7 @@
 | Revisão jurídica: posicionamento como app de análises, atendimento do Bolão do Dia, dados, 18+ | Módulo comercial do Bolão, termos, privacidade | Não iniciado — flag `bolaoCommercial` desligada |
 | Fonte de resultados | Ingestão real | **Em operação** com os resultados oficiais da Caixa pela loteriascaixa-api, API pública (decisão do proprietário, 05/12/2026, sem pedido de autorização; a Caixa bloqueia servidores de nuvem). Loteca segue com dados fictícios: a API não tem. Revisão jurídica fica para depois |
 | Autorização escrita Perfect Pay para a **assinatura do app** (descrevendo o produto como app de análises que não realiza apostas, mencionando o atendimento do Bolão) | Checkout e webhook reais | Não iniciado — flag `realCheckout` desligada |
-| Aprovação de política do provedor de OTP por WhatsApp (Twilio Verify recomendado) | Cadastro real | Não iniciado — flag `realOtp` desligada |
+| Aprovação de política do provedor de OTP por WhatsApp (Twilio Verify) | Cadastro real | Conta Twilio em cadastro pelo proprietário (05/12/2026). Adaptador pronto e desligado (ver [auth.md](auth.md#produção-gate)) |
 | Testes com comprovantes reais autorizados | OCR real | Não iniciado — flag `realOcr` desligada |
 | Validação de push e instalação em aparelhos reais (iOS Safari, Android Chrome) | Notificações, onboarding de instalação | Push real recebido no celular do Rossano (04/12/2026); falta iPhone instalado |
 

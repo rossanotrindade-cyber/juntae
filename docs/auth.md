@@ -1,6 +1,6 @@
 # Cadastro, sessão e recuperação de acesso (Fase B)
 
-**Implementação atual:** `src/server/auth/service.ts`, em memória, com o mesmo contrato que o adaptador Supabase terá. O envio do código usa um **provedor simulado explícito** (`OTP_PROVIDER=mock`). O código só aparece na tela quando o provedor é o mock **e** `NEXT_PUBLIC_APP_ENV` não é `production`. No ambiente de produção o mock se recusa a enviar.
+**Implementação atual:** `src/server/auth/service.ts`, em memória, com o mesmo contrato que o adaptador Supabase terá. O envio do código usa um **provedor simulado explícito** (`OTP_PROVIDER` vazio ou `mock`) até a Twilio ser ligada (ver Produção). O código só aparece na tela quando o provedor é o mock **e** `NEXT_PUBLIC_APP_ENV` não é `production`. No ambiente de produção o mock se recusa a enviar.
 
 ## Quando pedimos cadastro
 
@@ -34,6 +34,12 @@ Nunca trocamos o número só porque alguém pediu: toda troca exige verificaçã
 
 ## Produção (gate)
 
-Recomendado: **Supabase Auth com OTP por telefone via Twilio Verify (canal WhatsApp)**, que já oferece rotação de refresh token e revogação. Depende de teste e aprovação de política do provedor. Se o WhatsApp não for aprovado, não contornamos: a decisão volta ao proprietário.
+O login continua com a autenticação própria do app (sessões e rotação já prontas). Só a entrega do código muda: **Twilio Verify, canal WhatsApp** (`src/server/auth/otp-adapter.ts`, API REST sem SDK).
+
+- **Desligado por padrão.** Liga só com `OTP_PROVIDER=twilio-verify` **e** as três chaves em formato válido: `TWILIO_ACCOUNT_SID` (AC…), `TWILIO_AUTH_TOKEN` e `TWILIO_VERIFY_SERVICE_SID` (VA…). Se faltar algo, segue no mock (falha fechada). `TWILIO_VERIFY_CHANNEL=sms` troca o canal, só se o proprietário decidir.
+- A Twilio gera, envia e confere o código; o app guarda só um marcador para manter validade, limite de tentativas (conferido **antes** de perguntar à Twilio) e uso único.
+- Falha da Twilio vira mensagem amigável ("Não foi possível enviar o código agora") e não consome o pedido.
+- **Ordem para ligar:** (1) proprietário cria o serviço Verify e libera o WhatsApp na Twilio; (2) cola as três chaves na Vercel (Production); (3) teste com um número real; (4) `OTP_PROVIDER=twilio-verify` e nova publicação. O site principal já é produção (`VERCEL_ENV`): sem a Twilio ligada, novos logins ficam fechados (503 `otp_unavailable`); com ela, reabrem. O quadro "Prontidão do ambiente" mostra cada passo.
+- Se o WhatsApp não for aprovado, não contornamos: a decisão volta ao proprietário.
 
 Cuidado de infraestrutura: o rate limit por IP usa o primeiro valor de `x-forwarded-for`, confiável apenas atrás da Vercel (que reescreve o cabeçalho).
