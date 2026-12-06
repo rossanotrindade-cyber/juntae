@@ -12,7 +12,7 @@
 import { AUTH_POLICY, LEGAL_VERSIONS } from "./policy";
 import { hmac, randomCode, randomToken, safeEqual } from "./crypto";
 import { normalizeBrazilianWhatsApp } from "./phone";
-import { exposeDevCode, MockOtpDelivery, type OtpDelivery } from "./otp-adapter";
+import { appEnv, exposeDevCode, MockOtpDelivery, type OtpDelivery } from "./otp-adapter";
 import { MemoryAuthRepo, PgAuthRepo, type AuthRepo } from "./repo";
 import { db } from "../db/sql";
 
@@ -66,6 +66,12 @@ export class AuthService {
   }
 
   async start(phoneInput: string, ip: string): Promise<{ ok: true; masked: string; devCode?: string } | AuthError> {
+    // VULN-01: com o envio simulado, o código só existe na tela. Em produção isso daria acesso a
+    // QUALQUER conta só pelo número. Fail-closed: sem provedor real, ninguém recebe código novo
+    // (quem já está conectado continua). Volta sozinho quando o WhatsApp real estiver ligado.
+    if (this.delivery.kind === "mock" && appEnv() === "production") {
+      return fail("otp_unavailable", "Entrar com código está temporariamente indisponível. Quem já entrou continua conectado.", 503);
+    }
     const phone = normalizeBrazilianWhatsApp(phoneInput);
     if (!phone.ok) return fail("invalid_phone", phone.error);
     const now = this.clock();

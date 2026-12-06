@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { FEATURE_MATRIX, PLUS_PRICES, annualSavingsRatio } from "@/domain/plans";
 import { formatBRL } from "@/domain/format";
 import { isEnabled } from "@/domain/feature-flags";
+import { appEnv } from "@/server/auth/otp-adapter";
 import { PageHeader } from "@/components/PageHeader";
 import { CheckoutButton } from "@/components/CheckoutButton";
 import { PlusViewTracker } from "@/components/Analytics";
@@ -9,7 +10,7 @@ import { PlusViewTracker } from "@/components/Analytics";
 export const metadata: Metadata = { title: "Planos" };
 
 export default function PlansPage() {
-  const mode = isEnabled("realCheckout") ? "real" : process.env.NEXT_PUBLIC_APP_ENV === "production" ? "indisponivel" : "simulado";
+  const mode = isEnabled("realCheckout") ? "real" : appEnv() === "production" ? "indisponivel" : "simulado";
   const savings = Math.round(annualSavingsRatio() * 100);
   return (
     <div className="page">
