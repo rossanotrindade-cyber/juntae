@@ -250,6 +250,10 @@ export class AuthService {
   async startPhoneChange(userId: string, phoneInput: string, ip: string) {
     const phone = normalizeBrazilianWhatsApp(phoneInput);
     if (!phone.ok) return fail("invalid_phone", phone.error);
+    // VULN-06: a resposta "já tem cadastro" revelaria quem é cliente. Limite por conta antes da consulta.
+    const key = `phone-change:${userId}`;
+    if (await this.rateLimited(key, AUTH_POLICY.otp.maxSendsPerPhonePerHour)) return fail("rate_limited", "Muitas tentativas. Tente novamente mais tarde", 429);
+    await this.repo.addSend(key, this.clock());
     const owner = await this.repo.profileIdByPhone(phone.e164);
     if (owner === userId) return fail("same_phone", "Este já é o seu número");
     if (owner) return fail("phone_taken", "Este número já tem cadastro. Use outro número", 409);
